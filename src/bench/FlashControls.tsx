@@ -122,27 +122,32 @@ export function FlashControls({ call, firmware }: { call: BenchCall; firmware: F
     }
   }
 
+  // The console has the UART open: the capture tool cannot take its pins, so power-cycle
+  // directly (one confirmation, the power-off one) and the boot log shows in the Console.
+  const cycleForConsole = async () => {
+    const supply = profileSupply ?? '5v'
+    const off = await call('power_off', supplyToolArgs(supply))
+    if (off.declined) return
+    const offErr = benchError(off)
+    if (offErr) return setError(offErr)
+    await sleep(500)
+    const on = await call('power_on', supplyToolArgs(supply), { approved: true })
+    const onErr = benchError(on)
+    if (onErr) return setError(onErr)
+    setBoot(null)
+    setBootNote('The console has the UART open, so the boot log is in the Console.')
+  }
+
   const bootLog = async () => {
     setBusy('boot')
     setError(undefined)
     try {
+      const st = benchData<{ session?: { uart_open?: boolean } }>(await call('status', {}, { poll: true }))
+      if (st?.session?.uart_open) return await cycleForConsole()
       const r = await call('power_cycle_and_capture', { duration_s: 4 })
       const e = benchError(r)
-      // The console has the UART open: power-cycle, and the boot log shows in the console.
-      if (e && /in use by uart/i.test(e)) {
-        const supply = profileSupply ?? '5v'
-        const off = await call('power_off', supplyToolArgs(supply))
-        if (off.declined) return
-        const offErr = benchError(off)
-        if (offErr) return setError(offErr)
-        await sleep(500)
-        const on = await call('power_on', supplyToolArgs(supply), { approved: true })
-        const onErr = benchError(on)
-        if (onErr) return setError(onErr)
-        setBoot(null)
-        setBootNote('The console has the UART open, so the boot log is in the Console.')
-        return
-      }
+      // Status did not say the UART was open but the capture hit it: the same fallback.
+      if (e && /in use by uart/i.test(e)) return await cycleForConsole()
       if (e) setError(e)
       const d = benchData<{ text: string }>(r)
       if (d) {

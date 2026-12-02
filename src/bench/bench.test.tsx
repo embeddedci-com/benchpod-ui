@@ -129,6 +129,29 @@ describe('FlashControls', () => {
     expect(seen.filter((x) => x.tool.startsWith('power_o')).map((x) => [x.tool, x.approved ?? false])).toEqual([['power_off', false], ['power_on', true]])
   })
 
+  it('with the UART open per status, power-cycles once without calling the capture tool', async () => {
+    cleanup()
+    const { FlashControls } = await import('./FlashControls')
+    const seen: string[] = []
+    const call = vi.fn(async (tool: string): Promise<BenchResult> => {
+      seen.push(tool)
+      if (tool === 'wiring') return { text: '', structured: { supply: '5v', swd_target: 'target/stm32f4x.cfg', profile: { swd_swclk: 11, swd_swdio: 12 } } }
+      if (tool === 'flash') return { text: '', structured: flashOk, ms: 100 }
+      if (tool === 'status') return { text: '', structured: { session: { uart_open: true } } }
+      return { text: '', structured: {} }
+    })
+    render(<MantineProvider><FlashControls call={call} firmware={store} /></MantineProvider>)
+    const btn = await screen.findByRole('button', { name: 'Flash' })
+    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(btn)
+    await screen.findByText('flashed')
+    seen.length = 0
+    fireEvent.click(screen.getByRole('button', { name: 'Power-cycle and show the boot log' }))
+    await screen.findByTestId('boot-note')
+    expect(seen).not.toContain('power_cycle_and_capture')
+    expect(seen.filter((t) => t.startsWith('power_o'))).toEqual(['power_off', 'power_on'])
+  })
+
   it('asks for the SWD pins in the pins profile, and does not flash without them', async () => {
     cleanup()
     const { FlashControls } = await import('./FlashControls')
