@@ -142,6 +142,13 @@ export type Wiring = {
   version: number
   /** LA I/O-bank voltage in mV (1800 or 3300). Must be set on the pod before any LA op. */
   la_mv: number
+  /**
+   * Who supplies J1 pin 21 (VREF OUT, the reference of the pod's level shifters and pull resistors)
+   * on a BenchPod v4: 'dut' when the DUT's own I/O rail is wired to it, null (left out of the stored
+   * profile) when the pod supplies it. The pod checks 1.65 to 5.5 V and refuses otherwise (BP0096).
+   * Not with a 5 V I/O voltage.
+   */
+  vref: 'dut' | null
   /** The DUT power output: '5v', 'external', or on a BenchPod v4 '3v3' / '1v8'. '' = not set. The legacy profile key `efuse` (1/2) is read as 5v/external. */
   supply: Supply | ''
   /** LA channel the pod samples (wire the DUT's TX here); null = not wired. */
@@ -377,6 +384,7 @@ export function pullLabel(p: LaPull): string {
 export const WIRING_DEFAULTS: Wiring = {
   version: 1,
   la_mv: 3300,
+  vref: null,
   supply: '5v',
   uart_rx: 5,
   uart_tx: 4,
@@ -576,6 +584,8 @@ export function coerceStoredWiring(remote: Record<string, unknown>): StoredWirin
         )
     } else if (k === 'uart_parity') {
       if (v === 'none' || v === 'even' || v === 'odd') out[k] = v
+    } else if (k === 'vref') {
+      if (v === 'dut') out.vref = 'dut'   // null or anything else: the pod supplies pin 21
     } else if (k === 'debug_port') {
       if (v === null || v === 'swd' || v === 'jtag') out[k] = v
     } else if (k === 'uart_stop_bits') {
@@ -783,6 +793,10 @@ export function validateWiring(raw: Record<string, unknown>): WiringIssues {
   if (has('version') && raw.version !== 1 && raw.version !== 2) err('version', 'version must be 1 or 2')
   if (has('la_mv') && raw.la_mv !== 1800 && raw.la_mv !== 3300)
     err('la_mv', 'la_mv must be 1800 or 3300 (the LA bank voltage in mV)')
+  if (has('vref') && raw.vref !== null && raw.vref !== 'dut')
+    err('vref', "vref must be 'dut' (the DUT's own rail is wired to J1 pin 21) or null")
+  else if (raw.vref === 'dut' && currentPullBoard() !== 'v4') err('vref', "pin 21 from the DUT needs a BenchPod v4 (digital board v4)")
+  else if (raw.vref === 'dut' && raw.la_mv === 5000) err('vref', "pin 21 from the DUT does not go with 5 V I/O: 5 V is the pod's own source for pin 21")
   if (has('supply') && !isSupply(raw.supply))
     err('supply', "the supply must be '5v', 'external' or, on a BenchPod v4, '3v3' or '1v8'")
   if (has('efuse') && raw.efuse !== 1 && raw.efuse !== 2) err('efuse', "efuse is the old name of supply: 1 (5v) or 2 (external); use supply instead")
@@ -1082,6 +1096,7 @@ export function wiringProfileJson(w: Wiring): Record<string, unknown> {
   for (const [k, v] of Object.entries(w)) {
     if ((LOOP_INPUT_KEYS as readonly string[]).includes(k)) continue
     if (k === 'monitors' && !w.monitors.length) continue // not set: left out
+    if (k === 'vref' && !w.vref) continue // the pod supplies pin 21: left out
     out[k] = v
   }
   // Pods on firmware without the `supply` key read `efuse`: write both for the two eFuse supplies.
