@@ -3,7 +3,7 @@ import { Alert, Badge, Button, Card, Code, Group, NumberInput, Progress, Select,
 import type { ParamInfo, SensorKind, ValidateOk } from '../engine'
 import { FAULT_TYPES, KIND_PINS, faultTypesFor, type FaultField } from '../model'
 import { isInstanceName, type FaultSpec, type InstanceStatus, type SensorPins, type SensorPod } from '../pod'
-import { ParamSliders, defaultValues, paramLabel } from './Preview'
+import { ParamSliders, defaultValues, paramLabel, keyLabel } from './Preview'
 
 export const LA_CHANNELS = 14
 
@@ -275,11 +275,11 @@ export function InstanceCard({
         {unknownKeys.length > 0 && (
           <Group gap="sm">
             {unknownKeys.map((k) => (
-              <NumberInput key={k} size="xs" w={140} label={k} value={values[k] ?? 0} onChange={(v) => typeof v === 'number' && setValue(k, v)} />
+              <NumberInput key={k} size="xs" w={140} label={keyLabel(k)} value={values[k] ?? 0} onChange={(v) => typeof v === 'number' && setValue(k, v)} />
             ))}
           </Group>
         )}
-        <FaultControls pod={pod} inst={inst} params={known.length ? known : unknownKeys.map((k) => ({ key: k, min: 0, max: 0, default: 0 }))} busy={busy} act={act} block={block} />
+        <FaultControls pod={pod} inst={inst} params={known.length ? known : unknownKeys.map((k) => ({ key: k, label: keyLabel(k), min: 0, max: 0, default: 0 }))} busy={busy} act={act} block={block} />
         {(inst.kind === 'i2c' || inst.kind === 'spi') && <RegsReadback pod={pod} instance={inst.instance} block={block} />}
         {error && (
           <Alert color="red" variant="light">

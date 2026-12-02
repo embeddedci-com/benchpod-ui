@@ -20,6 +20,16 @@ const roundTo = (v: number, step: number) => {
 
 export const defaultValues = (params: ParamInfo[]) => Object.fromEntries(params.map((p) => [p.key, p.default]))
 
+const UNIT_SUFFIX: Record<string, string> = { c: 'C', f: 'F', k: 'K', pa: 'Pa', hpa: 'hPa', kpa: 'kPa', pct: '%', v: 'V', mv: 'mV', a: 'A', ma: 'mA', hz: 'Hz', ms: 'ms', s: 's', g: 'g', mg: 'mg', ppm: 'ppm', lux: 'lux', dps: 'dps', mbar: 'mbar', ohm: 'ohm' }
+
+/** A param's label from its key alone ("temperature_c" -> "Temperature (C)"), for a running sensor whose definition is not at hand. */
+export function keyLabel(key: string): string {
+  const parts = key.split('_')
+  const unit = parts.length > 1 ? UNIT_SUFFIX[parts[parts.length - 1]] : undefined
+  const words = (unit ? parts.slice(0, -1) : parts).join(' ')
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}${unit ? ` (${unit})` : ''}`
+}
+
 export const paramLabel = (p: ParamInfo) => `${p.label || p.key}${p.unit ? ` (${p.unit})` : ''}`
 
 /** One slider and a number box per param. */
