@@ -198,7 +198,8 @@ export function setPinPull(w: Wiring, la: number, dir: PullDir | null | boolean)
  */
 export function pinPullDirs(pull: LaPull, live?: { pull?: string | null; pull_dirs?: string[] | null } | null): PullDir[] {
   if (live && Array.isArray(live.pull_dirs)) return live.pull_dirs.filter((d): d is PullDir => d === 'up' || d === 'down')
-  if (live && (live.pull === 'up' || live.pull === 'down')) return [live.pull]
+  // Digital v4 leaves the per-channel list out of the entry (the reply says it once): its table has both ways.
+  if (live && (live.pull === 'up' || live.pull === 'down')) return pull.dirs.includes(live.pull) ? pull.dirs : [live.pull]
   if (live && live.pull === null) return []
   return pull.dirs
 }

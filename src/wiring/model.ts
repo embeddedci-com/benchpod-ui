@@ -299,11 +299,21 @@ export type WiringPulls = number[] | Record<string, PullDir>
  * engages (`dir`) and its value. 3V3-referenced: unavailable while the bank is at 1.8 V. The pod
  * reports the same per channel (la_pins `pull_dirs`), which wins when it is connected.
  */
-export type LaPull = { la: number; dir: PullDir | null; dirs: PullDir[]; ohms: string | null }
+export type LaPull = {
+  la: number
+  dir: PullDir | null
+  dirs: PullDir[]
+  ohms: string | null
+  /** The resistors a channel offers on digital v4 ('10k', '2.2k', 'both'); absent when it is fixed. */
+  strengths?: string[]
+}
+
+/** The pull-resistor table of a board generation: digital v4 has pull expanders, every other pod the v3 resistors. */
+export type PullBoard = 'v3' | 'v4'
 
 /**
- * Today's boards (every v3 board; the firmware's la_pins.c has the same table): LA1-LA6 pull up,
- * LA7/LA8 pull down, LA9-LA14 have none. A board revision with other resistors gets its own table.
+ * Boards before digital v4 (every v3 board; the firmware's la_pull.c s_caps_tca9554 has the same
+ * table): LA1-LA6 pull up, LA7/LA8 pull down, LA9-LA14 have none.
  */
 const PULL_TABLE_V3: Record<number, { dirs: PullDir[]; ohms: string }> = {
   1: { dirs: ['up'], ohms: '4.7k' },
@@ -316,11 +326,47 @@ const PULL_TABLE_V3: Record<number, { dirs: PullDir[]; ohms: string }> = {
   8: { dirs: ['down'], ohms: '10k' },
 }
 
-export const LA_PULLS: LaPull[] = Array.from({ length: LA_CHANNEL_COUNT }, (_, i) => {
-  const la = i + 1
-  const hw = PULL_TABLE_V3[la]
-  return hw ? { la, dir: hw.dirs[0], dirs: hw.dirs, ohms: hw.ohms } : { la, dir: null, dirs: [], ohms: null }
-})
+/** Digital v4 (the firmware's s_caps_exp): every channel pulls up or down with 10k, 2.2k or both; default up, 10k. */
+const PULL_STRENGTHS_V4 = ['10k', '2.2k', 'both']
+
+function pullTable(board: PullBoard): LaPull[] {
+  return Array.from({ length: LA_CHANNEL_COUNT }, (_, i) => {
+    const la = i + 1
+    if (board === 'v4') return { la, dir: 'up', dirs: ['up', 'down'], ohms: '10k', strengths: [...PULL_STRENGTHS_V4] }
+    const hw = PULL_TABLE_V3[la]
+    return hw ? { la, dir: hw.dirs[0], dirs: [...hw.dirs], ohms: hw.ohms } : { la, dir: null, dirs: [], ohms: null }
+  })
+}
+
+/**
+ * The pull resistors of the connected pod, one entry per channel (the v3 table until a host calls
+ * setPullBoard). The array and PULL_CHANNELS are rewritten in place, so every importer sees the
+ * pod's table; hosts call setPullBoard when the pod is known, before the wiring is read.
+ */
+export const LA_PULLS: LaPull[] = pullTable('v3')
+
+/** The LA channels that have a pull resistor (LA1-LA8 on v3, LA1-LA14 on v4). */
+export const PULL_CHANNELS: number[] = []
+
+let pullBoard: PullBoard = 'v3'
+PULL_CHANNELS.push(...LA_PULLS.filter((p) => p.dir).map((p) => p.la))
+
+/** Switch the pull table: 'v4' for a pod that reports the vref_out hardware fact (digital v4), else 'v3'. */
+export function setPullBoard(board: PullBoard): void {
+  pullBoard = board
+  LA_PULLS.splice(0, LA_PULLS.length, ...pullTable(board))
+  PULL_CHANNELS.splice(0, PULL_CHANNELS.length, ...LA_PULLS.filter((p) => p.dir).map((p) => p.la))
+}
+
+/** The pull table in use. */
+export function currentPullBoard(): PullBoard {
+  return pullBoard
+}
+
+/** Which table a pod has: v4 when its hardware facts (capabilities `hw`, features table facts) include vref_out. */
+export function pullBoardFor(hw: readonly string[] | null | undefined): PullBoard {
+  return hw?.includes('vref_out') ? 'v4' : 'v3'
+}
 
 /** "pull-up 4.7k", "pull-down 10k", "pull-up/down 10k" or "none": the resistor on one LA channel. */
 export function pullLabel(p: LaPull): string {
@@ -438,9 +484,6 @@ export function isLaChannel(v: unknown): v is number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= LA_CHANNEL_COUNT
 }
 
-/** The LA channels that have a pull resistor (LA1-LA8). */
-export const PULL_CHANNELS: number[] = LA_PULLS.filter((p) => p.dir).map((p) => p.la)
-
 function hasPullResistor(v: unknown): v is number {
   return isLaChannel(v) && PULL_CHANNELS.includes(v)
 }
@@ -448,6 +491,11 @@ function hasPullResistor(v: unknown): v is number {
 /** A pulls list sorted, without duplicates. */
 export function normalizePulls(las: number[]): number[] {
   return [...new Set(las)].sort((a, b) => a - b)
+}
+
+/** "LA1-LA8" / "LA1-LA14": the channels with a pull resistor. */
+function pullSpan(): string {
+  return `LA1-LA${Math.max(...PULL_CHANNELS)}`
 }
 
 function isPullDir(v: unknown): v is PullDir {
@@ -695,17 +743,24 @@ function pullWarnings(w: Wiring): WiringFieldIssue[] {
   const out: WiringFieldIssue[] = []
   // null: the profile doesn't set the pulls, so a pull-down may be on.
   const dirs = pullDirections(w.pulls)
-  const pullsDown = (la: number) => (w.pulls === null ? pullSupports(la, 'down') : dirs.get(la) === 'down')
+  const pullsDown = (la: number) => (w.pulls === null ? LA_PULLS[la - 1]?.dir === 'down' : dirs.get(la) === 'down')
+  const v4 = pullBoard === 'v4'
   for (const role of ['i2c_sda', 'i2c_scl'] as const) {
     const la = w[role]
     if (!isLaChannel(la)) continue
     // The texts match the server's (wiring_profile.go wiringWarnings).
     if (!LA_PULLS[la - 1]?.dirs.length) out.push({ field: role, message: 'no pod pull-up on LA9-LA14; the bus needs external pull-ups' })
     else if (pullsDown(la))
-      out.push({ field: role, message: 'LA7/LA8 have 10k pull-downs; keep them disabled on an open-drain bus' })
+      out.push({
+        field: role,
+        message: v4 ? `${role} is on LA${la}: its pull-down is on; keep it off on an open-drain bus` : 'LA7/LA8 have 10k pull-downs; keep them disabled on an open-drain bus',
+      })
   }
   if (isLaChannel(w.uart_rx) && pullsDown(w.uart_rx)) {
-    out.push({ field: 'uart_rx', message: 'LA7/LA8 have pull-downs; the UART idles high — keep the pull disabled' })
+    out.push({
+      field: 'uart_rx',
+      message: v4 ? `uart_rx is on LA${w.uart_rx}: its pull-down is on; the UART idles high, so keep the pull off` : 'LA7/LA8 have pull-downs; the UART idles high — keep the pull disabled',
+    })
   }
   if (w.la_mv === 1800 && dirs.size)
     out.push({ field: 'pulls', message: 'at 1.8 V the pull resistors need firmware newer than 3.10.12; older firmware leaves them off' })
@@ -815,12 +870,12 @@ export function validateWiring(raw: Record<string, unknown>): WiringIssues {
     const pulls = raw.pulls as unknown
     if (Array.isArray(pulls))
       pulls.forEach((la, i) => {
-        if (!hasPullResistor(la)) err(`pulls[${i}]`, `pulls[${i}] must be an LA channel with a pull resistor (LA1-LA8), got ${JSON.stringify(la)}`)
+        if (!hasPullResistor(la)) err(`pulls[${i}]`, `pulls[${i}] must be an LA channel with a pull resistor (${pullSpan()}), got ${JSON.stringify(la)}`)
       })
     else if (isRecord(pulls))
       Object.entries(pulls).forEach(([k, d]) => {
         const la = Number(k)
-        if (!hasPullResistor(la)) err(`pulls.${k}`, `pulls.${k} must be an LA channel with a pull resistor (LA1-LA8)`)
+        if (!hasPullResistor(la)) err(`pulls.${k}`, `pulls.${k} must be an LA channel with a pull resistor (${pullSpan()})`)
         else if (!isPullDir(d)) err(`pulls.${k}`, `pulls.${k} must be "up" or "down", got ${JSON.stringify(d)}`)
         else if (!pullSupports(la, d)) err(`pulls.${k}`, `LA${la} supports pull-${LA_PULLS[la - 1].dir} only on this board`)
       })
