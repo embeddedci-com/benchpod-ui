@@ -372,3 +372,19 @@ describe('PodSettings (firmware 4.0)', () => {
     await waitFor(() => expect(seen[1]).toEqual(['sig-policy', { set: 'required' }]))
   })
 })
+
+describe('PodUpdate', () => {
+  it('Retry runs the release check again and clears the failure message', async () => {
+    const { PodUpdate } = await import('./PodUpdate')
+    const info = vi
+      .fn()
+      .mockResolvedValueOnce({ running: '4.0.10', files: [], cli: '/x', latest_error: 'context deadline exceeded' })
+      .mockResolvedValue({ running: '4.0.10', files: [], cli: '/x', latest: '4.0.10' })
+    const updater = { info, addFile: vi.fn(), clearFiles: vi.fn(), update: vi.fn() }
+    render(<MantineProvider><PodUpdate updater={updater} connected /></MantineProvider>)
+    await screen.findByText(/Could not check for a new release: context deadline exceeded/)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.queryByText(/Could not check/)).toBeNull())
+    expect(info).toHaveBeenCalledTimes(2)
+  })
+})

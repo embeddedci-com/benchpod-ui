@@ -58,6 +58,15 @@ export function PodUpdate({ updater, connected }: { updater: PodUpdater; connect
   useEffect(() => {
     void load()
   }, [load, connected])
+  const [checking, setChecking] = useState(false)
+  const recheck = async () => {
+    setChecking(true)
+    try {
+      await load()
+    } finally {
+      setChecking(false)
+    }
+  }
   // A block body: scrollIntoView returns a promise in newer browsers, never a cleanup.
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
@@ -130,9 +139,14 @@ export function PodUpdate({ updater, connected }: { updater: PodUpdater; connect
             {update ? `Update to ${info?.latest}` : 'Install the latest release'}
           </Button>
           {info?.latest_error ? (
-            <Text size="xs" c="dimmed">
-              Could not check for a new release: {info.latest_error}
-            </Text>
+            <>
+              <Text size="xs" c="dimmed">
+                Could not check for a new release: {info.latest_error}
+              </Text>
+              <Button size="compact-xs" variant="subtle" color="gray" loading={checking} onClick={() => void recheck()}>
+                Retry
+              </Button>
+            </>
           ) : null}
         </Group>
       ) : null}
