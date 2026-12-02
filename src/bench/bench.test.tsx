@@ -300,6 +300,13 @@ describe('ConsoleTerminal one wire and boot entry', () => {
 })
 
 describe('describeCall', () => {
+  it('has a sentence for uart_open and every other risky tool', () => {
+    expect(describeCall('uart_open', { rx: 3, tx: 4, baud: 115200 })).toBe('Open the UART on LA3 (RX) and LA4 (TX) at 115200 baud?')
+    expect(describeCall('uart_open', {})).toBe("Open the UART on the pins profile's pins?")
+    const risky = ['reset_target', 'spi_flash_program', 'dac_output', 'current_out', 'generate', 'replay', 'control_loop', 'analog_path', 'set_la_voltage', 'set_wiring', 'fpga_image', 'calibrate', 'calibrate_dac', 'calibrate_adc_gain', 'lan_tls', 'usb_network', 'command', 'can_respond', 'sensor_start', 'sensor_fault', 'sensor_stimulus_start', 'sensor_stimulus_load', 'sensor_set', 'la_dir', 'la_step', 'vision_press', 'vision_tap', 'vision_connect', 'vision_calibrate', 'vision_add_reference', 'save_capture_as_recording']
+    for (const t of risky) expect(describeCall(t, {}), t).toMatch(/\?$/)
+  })
+
   it('says what a confirmed call does in one sentence, or leaves it to the arguments', () => {
     expect(describeCall('set_pull', { la: [2, 1], pull: 'up' })).toBe('Pull LA2 and LA1 up?')
     expect(describeCall('set_pull', { la: [7], pull: 'down' })).toBe('Pull LA7 down?')
