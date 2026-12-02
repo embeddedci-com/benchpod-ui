@@ -129,6 +129,29 @@ describe('FlashControls', () => {
     expect(seen.filter((x) => x.tool.startsWith('power_o')).map((x) => [x.tool, x.approved ?? false])).toEqual([['power_off', false], ['power_on', true]])
   })
 
+  it('with the UART open per status, power-cycles once without calling the capture tool', async () => {
+    cleanup()
+    const { FlashControls } = await import('./FlashControls')
+    const seen: string[] = []
+    const call = vi.fn(async (tool: string): Promise<BenchResult> => {
+      seen.push(tool)
+      if (tool === 'wiring') return { text: '', structured: { supply: '5v', swd_target: 'target/stm32f4x.cfg', profile: { swd_swclk: 11, swd_swdio: 12 } } }
+      if (tool === 'flash') return { text: '', structured: flashOk, ms: 100 }
+      if (tool === 'status') return { text: '', structured: { session: { uart_open: true } } }
+      return { text: '', structured: {} }
+    })
+    render(<MantineProvider><FlashControls call={call} firmware={store} /></MantineProvider>)
+    const btn = await screen.findByRole('button', { name: 'Flash' })
+    await waitFor(() => expect((btn as HTMLButtonElement).disabled).toBe(false))
+    fireEvent.click(btn)
+    await screen.findByText('flashed')
+    seen.length = 0
+    fireEvent.click(screen.getByRole('button', { name: 'Power-cycle and show the boot log' }))
+    await screen.findByTestId('boot-note')
+    expect(seen).not.toContain('power_cycle_and_capture')
+    expect(seen.filter((t) => t.startsWith('power_o'))).toEqual(['power_off', 'power_on'])
+  })
+
   it('asks for the SWD pins in the pins profile, and does not flash without them', async () => {
     cleanup()
     const { FlashControls } = await import('./FlashControls')
@@ -277,6 +300,13 @@ describe('ConsoleTerminal one wire and boot entry', () => {
 })
 
 describe('describeCall', () => {
+  it('has a sentence for uart_open and every other risky tool', () => {
+    expect(describeCall('uart_open', { rx: 3, tx: 4, baud: 115200 })).toBe('Open the UART on LA3 (RX) and LA4 (TX) at 115200 baud?')
+    expect(describeCall('uart_open', {})).toBe("Open the UART on the pins profile's pins?")
+    const risky = ['reset_target', 'spi_flash_program', 'dac_output', 'current_out', 'generate', 'replay', 'control_loop', 'analog_path', 'set_la_voltage', 'set_wiring', 'fpga_image', 'calibrate', 'calibrate_dac', 'calibrate_adc_gain', 'lan_tls', 'usb_network', 'command', 'can_respond', 'sensor_start', 'sensor_fault', 'sensor_stimulus_start', 'sensor_stimulus_load', 'sensor_set', 'la_dir', 'la_step', 'vision_press', 'vision_tap', 'vision_connect', 'vision_calibrate', 'vision_add_reference', 'save_capture_as_recording']
+    for (const t of risky) expect(describeCall(t, {}), t).toMatch(/\?$/)
+  })
+
   it('says what a confirmed call does in one sentence, or leaves it to the arguments', () => {
     expect(describeCall('set_pull', { la: [2, 1], pull: 'up' })).toBe('Pull LA2 and LA1 up?')
     expect(describeCall('set_pull', { la: [7], pull: 'down' })).toBe('Pull LA7 down?')
@@ -340,5 +370,21 @@ describe('PodSettings (firmware 4.0)', () => {
     await waitFor(() => expect(seen[0]).toEqual(['usb-network', { enabled: false }]))
     fireEvent.click(await screen.findByRole('button', { name: 'Require signatures' }))
     await waitFor(() => expect(seen[1]).toEqual(['sig-policy', { set: 'required' }]))
+  })
+})
+
+describe('PodUpdate', () => {
+  it('Retry runs the release check again and clears the failure message', async () => {
+    const { PodUpdate } = await import('./PodUpdate')
+    const info = vi
+      .fn()
+      .mockResolvedValueOnce({ running: '4.0.10', files: [], cli: '/x', latest_error: 'context deadline exceeded' })
+      .mockResolvedValue({ running: '4.0.10', files: [], cli: '/x', latest: '4.0.10' })
+    const updater = { info, addFile: vi.fn(), clearFiles: vi.fn(), update: vi.fn() }
+    render(<MantineProvider><PodUpdate updater={updater} connected /></MantineProvider>)
+    await screen.findByText(/Could not check for a new release: context deadline exceeded/)
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await waitFor(() => expect(screen.queryByText(/Could not check/)).toBeNull())
+    expect(info).toHaveBeenCalledTimes(2)
   })
 })

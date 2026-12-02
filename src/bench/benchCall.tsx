@@ -131,6 +131,74 @@ export function describeCall(tool: string, a: Record<string, unknown>): string |
       return `Delete the pins profile ${String(a.name ?? '')} from the pod?`
     case 'set_default_wiring':
       return `Make ${String(a.name ?? '')} the active pins profile?`
+    case 'uart_open': {
+      const rx = a.rx != null ? `${las(a.rx)} (RX)` : null
+      const tx = a.tx != null ? `${las(a.tx)} (TX)` : null
+      const pins = rx && tx ? ` on ${rx} and ${tx}` : rx || tx ? ` on ${rx ?? tx}` : ' on the pins profile\'s pins'
+      return `Open the UART${pins}${typeof a.baud === 'number' ? ` at ${a.baud} baud` : ''}?`
+    }
+    case 'reset_target': {
+      const act = String(a.action ?? 'pulse')
+      return act === 'hold' ? 'Hold the board in reset?' : act === 'release' ? 'Release the board from reset?' : 'Reset the board?'
+    }
+    case 'spi_flash_program':
+      return `Write ${String(a.file ?? 'the image').split(/[\\/]/).pop()} to the SPI flash?`
+    case 'dac_output':
+      return typeof a.volts === 'number' ? `Drive ${a.volts} V on the ${String(a.path ?? 'DAC').replace('dac_', '')} output?` : `Route the ${String(a.path ?? 'DAC').replace('dac_', '')} output?`
+    case 'current_out':
+      return typeof a.current === 'number' ? `Drive ${+(a.current * 1000).toFixed(3)} mA on the 4-20 mA output?` : 'Use the 4-20 mA output?'
+    case 'generate':
+      return `Generate a ${String(a.waveform ?? 'waveform').replace('_', ' ')}${typeof a.freq_hz === 'number' ? ` at ${a.freq_hz} Hz` : ''}?`
+    case 'replay':
+      return 'Replay a waveform on the DAC?'
+    case 'control_loop':
+      return 'Start the control loop?'
+    case 'analog_path':
+      return `Switch the analog path to ${String(a.path ?? 'a new path').replace('_', ' ')}?`
+    case 'set_la_voltage':
+      return `Set the logic voltage to ${String(a.voltage ?? 'a new value')} V?`
+    case 'set_wiring':
+      return 'Change the pins profile for this session?'
+    case 'fpga_image':
+      return `Load the ${String(a.image ?? 'new').replace('_', ' ')} image on the pod?`
+    case 'calibrate':
+    case 'calibrate_dac':
+    case 'calibrate_adc_gain':
+      return a.clear ? 'Clear the stored calibration?' : 'Run the calibration?'
+    case 'lan_tls':
+      return 'Change the pod\'s network encryption?'
+    case 'usb_network':
+      return 'Change the pod\'s USB network setting?'
+    case 'command':
+      return 'Send this command to the pod?'
+    case 'can_respond':
+      return 'Make the pod answer CAN frames?'
+    case 'sensor_start':
+      return 'Start the sensor emulation?'
+    case 'sensor_fault':
+      return `Inject a ${String(a.type ?? 'sensor').replace('_', ' ')} fault?`
+    case 'sensor_stimulus_start':
+      return 'Start the sensor stimulus?'
+    case 'sensor_stimulus_load':
+      return 'Load the sensor stimulus?'
+    case 'sensor_set':
+      return 'Change the sensor values?'
+    case 'la_dir':
+      return 'Change the direction of the LA pins?'
+    case 'la_step':
+      return `Send ${typeof a.steps === 'number' ? a.steps : 'step'} pulses on ${las(a.la)}?`
+    case 'vision_press':
+      return 'Press the button on the board?'
+    case 'vision_tap':
+      return 'Tap the board\'s screen?'
+    case 'vision_connect':
+      return 'Connect to the vision host?'
+    case 'vision_calibrate':
+      return 'Calibrate the vision camera?'
+    case 'vision_add_reference':
+      return 'Save the camera image as a reference?'
+    case 'save_capture_as_recording':
+      return 'Save the capture as a recording file?'
     case 'power_on':
       return 'Turn on target power?'
     case 'power_off':
