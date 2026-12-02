@@ -191,14 +191,14 @@ export function ConsoleTerminal({
 
   return (
     <Stack gap={0} h="100%" style={{ minHeight: 0 }}>
-      <Group justify="space-between" px="sm" py={6} gap="xs" wrap="nowrap" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
+      <Group justify="space-between" px="sm" py={6} gap="xs" wrap="wrap" style={{ borderBottom: '1px solid var(--mantine-color-default-border)' }}>
         {open ? (
           <Text size="xs" c="dimmed" ff="monospace" truncate>
             {port || 'UART open'}
             {agentRunning ? ' · the agent is reading' : ''}
           </Text>
         ) : (
-          <Group gap="xs" wrap="nowrap">
+          <Group gap="xs" wrap="wrap" style={{ flex: 1, minWidth: 0 }}>
             <Button size="compact-xs" onClick={() => void openSession()} loading={busy}>
               Open UART
             </Button>
