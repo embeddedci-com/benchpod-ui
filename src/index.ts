@@ -129,3 +129,15 @@ export {
 export * as sensors from './sensors'
 export * from './bus/sequences'
 export { useBusMasterGate, BusMasterNote, emulationWithoutMasters, runningDigitalSensors, BUS_MASTERS_SPLIT_MIN_GW, type BusMasterGate } from './bench/busMasters'
+export {
+  ConversationList,
+  ConversationsPopover,
+  restConversations,
+  useConversations,
+  relativeTime,
+  groupConversations,
+  HISTORY_ICON,
+  type ConversationSummary,
+  type ConversationsApi,
+  type ConversationListProps,
+} from './chat/Conversations'
