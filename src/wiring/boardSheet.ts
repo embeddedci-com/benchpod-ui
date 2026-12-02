@@ -187,7 +187,7 @@ export function boardSheet(w: Wiring, header: BoardHeader, title: string): Board
         )
       : null
     const pull = LA_PULLS[p.n - 1]
-    return { n: p.n, name: p.label, kind: 'la', use, pull: v.pullOn && pull.dir ? `pull-${pull.dir} ${pull.ohms}` : null, used: !!use }
+    return { n: p.n, name: p.label, kind: 'la', use, pull: v.pullOn && v.pullDir ? `pull-${v.pullDir} ${pull.ohms}` : null, used: !!use }
   })
   const roleOn = (prefix: string) => WIRING_ROLES.some((r) => r.startsWith(prefix) && w[r] != null)
   return { header, title, summary: summaryOf(w, roleOn('uart_'), roleOn('swd_'), roleOn('jtag_')), pins }
