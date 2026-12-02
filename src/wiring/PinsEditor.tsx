@@ -110,6 +110,7 @@ export function PinsEditor({
   initialPin = 1,
   live,
   switchedSupplies,
+  vrefDut,
 }: {
   /** The profile, effective (defaults filled in). */
   wiring: Wiring
@@ -124,6 +125,8 @@ export function PinsEditor({
   live?: LaPin[] | null
   /** The pod reports the hw fact `supply_3v3_1v8` (BenchPod v4): offer the 3.3 V and 1.8 V supplies as the board's power. */
   switchedSupplies?: boolean
+  /** The pod reports the hw fact `vref_out` (BenchPod v4): offer "Pin 21: from the DUT". */
+  vrefDut?: boolean
 }) {
   const [sel, setSel] = useState(initialPin)
   const [picked, setPicked] = useState(false)
@@ -200,6 +203,30 @@ export function PinsEditor({
           disabled={disabled}
         />
       </Group>
+
+      {/* Only on a v4 pod (or when the profile already says it, so it shows and can be changed back). */}
+      {vrefDut || wiring.vref === 'dut' ? (
+        <Group gap={4} align="flex-end" wrap="nowrap">
+          <Select
+            size="xs"
+            label="Pin 21"
+            data={[
+              { value: 'pod', label: 'From the pod' },
+              { value: 'dut', label: 'From the DUT' },
+            ]}
+            value={wiring.vref === 'dut' ? 'dut' : 'pod'}
+            onChange={(v) => v != null && onChange({ vref: v === 'dut' ? 'dut' : null })}
+            allowDeselect={false}
+            error={fieldErr('vref')}
+            disabled={disabled}
+            style={{ flex: 1 }}
+          />
+          <HelpTip label="pin 21" docs="/docs/benchpod-targets/5v#pin-21-dut">
+            The reference of the level shifters and pull resistors. From the DUT: its own I/O rail is wired to J1 pin
+            21 and the pod only checks it (1.65 to 5.5 V); power the DUT first. Not with 5 V I/O.
+          </HelpTip>
+        </Group>
+      ) : null}
 
       <SimpleGrid cols={7} spacing={4} verticalSpacing={4}>
         {pins.map((x) => (

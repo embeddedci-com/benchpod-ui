@@ -8,6 +8,7 @@ import {
   firstFreeLaChannel,
   LA_PULLS,
   pullLabel,
+  setPullBoard,
   laChannelLabel,
   laChannelMap,
   pinDutDirs,
@@ -395,5 +396,36 @@ describe('supplyToolArgs', () => {
     expect(supplyToolArgs('external')).toEqual({ supply: 'external' })
     expect(supplyToolArgs('3v3')).toEqual({ supply: '3v3' })
     expect(supplyToolArgs('1v8')).toEqual({ supply: '1v8' })
+  })
+})
+
+// "vref": "dut": the DUT's own rail supplies J1 pin 21 (BenchPod v4); absent or null: the pod does.
+describe('vref (pin 21 from the DUT)', () => {
+  it('is read from a stored profile, and anything else is the pod', () => {
+    expect(coerceStoredWiring({ vref: 'dut' }).vref).toBe('dut')
+    expect(coerceStoredWiring({ vref: null }).vref).toBeUndefined()
+    expect(coerceStoredWiring({ vref: 'pod' }).vref).toBeUndefined()
+    expect(coerceStoredWiring({ vref: 1 }).vref).toBeUndefined()
+    expect(effectiveWiring({}).vref).toBeNull()
+    expect(effectiveWiring({ vref: 'dut' }).vref).toBe('dut')
+  })
+  it('is left out of the profile json unless set', () => {
+    expect('vref' in wiringProfileJson(effectiveWiring({ la_mv: 3300 }))).toBe(false)
+    expect(wiringProfileJson(effectiveWiring({ la_mv: 3300, vref: 'dut' })).vref).toBe('dut')
+  })
+  it('is valid on a v4 pod only, and not with another value', () => {
+    try {
+      setPullBoard('v4')
+      expect(fields(validateWiring({ version: 2, la_mv: 3300, vref: 'dut' }).errors)).toEqual([])
+      expect(fields(validateWiring({ version: 2, la_mv: 3300, vref: null }).errors)).toEqual([])
+      expect(fields(validateWiring({ version: 2, la_mv: 3300, vref: 'pod' }).errors)).toEqual(['vref'])
+      expect(fields(validateWiring({ version: 2, la_mv: 3300, vref: true }).errors)).toEqual(['vref'])
+      setPullBoard('v3')
+      const e = validateWiring({ version: 2, la_mv: 3300, vref: 'dut' }).errors
+      expect(fields(e)).toEqual(['vref'])
+      expect(e[0].message).toContain('needs a BenchPod v4')
+    } finally {
+      setPullBoard('v3')
+    }
   })
 })
