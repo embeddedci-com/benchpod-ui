@@ -10,6 +10,7 @@ import { CanTab, canDataOk, parseCanId } from './CanTab'
 import { GpioTab } from './GpioTab'
 import { captureArgs } from './sendCapture'
 import { i2cSendAgain, spiBursts } from './sendAgain'
+import { DecodeTable } from '../capture/DecodeTables'
 import { PinStrip, pinColumns, pinWarningCount, dirLabel, ownerLabel, pinWarningLines, pinWarnings, pullLabel, warnBits, type LaPin } from './PinStrip'
 import { logRow, logRows, loggedCall, nackWhere, type BusLogRow } from './busLog'
 
@@ -493,6 +494,25 @@ describe('send again', () => {
       [1, { bus: 'spi', tx_hex: '9f0000' }],
       [4, { bus: 'spi', tx_hex: '0500' }],
     ])
+  })
+
+  it('keeps the decode mode on each SPI transfer', () => {
+    const f = (index: number, start: number, mosi: number) => ({ index, start_us: start, end_us: start + 1, mosi, miso: 0, mosi_hex: '', miso_hex: '' })
+    expect([...spiBursts([f(1, 0, 0x9f)], 3).values()]).toEqual([{ bus: 'spi', tx_hex: '9f', mode: 3 }])
+  })
+
+  it('the decode table hands its SPI mode to the row action', () => {
+    const f = { index: 1, start_us: 0, end_us: 1, mosi: 0x9f, miso: 0, mosi_hex: '0x9F', miso_hex: '0x00' }
+    wrap(<DecodeTable result={{ protocol: 'spi', frames: [f] } as never} spiMode={3} actions={{ spi: (_f, _all, mode) => <span data-testid="row-mode">{String(mode)}</span> }} />)
+    expect(screen.getByTestId('row-mode').textContent).toBe('3')
+  })
+
+  it('a Send again on an SPI trace decoded in mode 3 sends it in mode 3', async () => {
+    const { call, seen } = fake({ spi_transfer: () => ok({ rx_hex: 'ff', hz: 1000000 }) })
+    wrap(<SpiTab call={call} fill={{ bus: 'spi', tx_hex: '9f', mode: 3, now: true }} />)
+    expect((await screen.findByTestId('spi-result')).textContent).toContain('ff')
+    expect(seen.filter((x) => x.tool === 'spi_transfer').map((x) => x.args.mode)).toEqual([3])
+    expect((screen.getByLabelText('Mode', { selector: 'input' }) as HTMLInputElement).value).toContain('3')
   })
 
   it('a Send again on the decode table sends it from the I2C tab', async () => {

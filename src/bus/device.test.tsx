@@ -116,6 +116,13 @@ describe('values', () => {
     expect(encodeValue(reg('u8', 1), '256')).toEqual({ error: '0 to 255' })
     expect(encodeValue(reg('u8', 1), 'abc')).toMatchObject({ error: expect.stringContaining('a number') })
   })
+  it('writes a bytes register with exactly its size', () => {
+    expect(encodeValue(reg('bytes', 3), '01 02 03')).toEqual({ hex: '010203' })
+    expect(encodeValue(reg('bytes', 3), '0102')).toEqual({ error: '3 hex bytes' })
+    expect(encodeValue(reg('bytes', 3), '01020304')).toEqual({ error: '3 hex bytes' })
+    expect(encodeValue(reg('bytes', 1), '0102')).toEqual({ error: '1 hex byte' })
+    expect(encodeValue(reg('bytes', 2), 'zz')).toEqual({ error: 'hex bytes' })
+  })
 })
 
 describe('device mode', () => {

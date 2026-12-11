@@ -182,7 +182,7 @@ export function CalibrationControls({ call }: { call: BenchCall }) {
         </HelpTip>
       </Text>
       <Group gap="xs" align="flex-end">
-        <SegmentedControl size="xs" data={PATHS} value={path} onChange={(v) => step === 0 && setPath(v)} disabled={step !== 0} />
+        <SegmentedControl size="xs" data={PATHS} value={path} onChange={(v) => step === 0 && !busy && setPath(v)} disabled={step !== 0 || !!busy} />
         {step === 0 ? (
           <Button size="xs" variant="light" onClick={() => void drive(0)} loading={busy === 'drive'} disabled={!!busy}>
             Drive {DMM_SET_POINTS[path][0]} V
