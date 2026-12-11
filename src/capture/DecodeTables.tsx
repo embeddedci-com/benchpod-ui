@@ -34,7 +34,8 @@ export type SpiFrame = { index: number; start_us: number; end_us: number; mosi: 
 /** Extra controls at the end of a decode row (the bus console's Send again); none: no column. */
 export type DecodeRowActions = {
   i2c?: (t: DecodeTransaction) => ReactNode
-  spi?: (f: SpiFrame, all: SpiFrame[]) => ReactNode
+  /** mode: the SPI mode the frames were decoded with, when known. */
+  spi?: (f: SpiFrame, all: SpiFrame[], mode?: number) => ReactNode
 }
 
 /** One USB packet, or a bus event (kind reset, keep_alive, se1). */
@@ -354,7 +355,7 @@ export function UartTable({ frames, accent = DECODE_ACCENT.uart }: { frames: Uar
 }
 
 /** One decoded SPI word per row (time / MOSI / MISO, clocked together). */
-export function SpiTable({ frames, accent = DECODE_ACCENT.spi, rowAction }: { frames: SpiFrame[]; accent?: string; rowAction?: DecodeRowActions['spi'] }) {
+export function SpiTable({ frames, accent = DECODE_ACCENT.spi, rowAction, mode }: { frames: SpiFrame[]; accent?: string; rowAction?: DecodeRowActions['spi']; mode?: number }) {
   return (
     <Frame accent={accent} minWidth={400}>
       <Table {...tableProps}>
@@ -384,7 +385,7 @@ export function SpiTable({ frames, accent = DECODE_ACCENT.spi, rowAction }: { fr
                   ({f.miso})
                 </Text>
               </Table.Td>
-              {rowAction ? <Table.Td>{rowAction(f, frames)}</Table.Td> : null}
+              {rowAction ? <Table.Td>{rowAction(f, frames, mode)}</Table.Td> : null}
             </Table.Tr>
           ))}
         </Table.Tbody>
@@ -888,7 +889,7 @@ export function SmbusTable({ transactions, accent = DECODE_ACCENT.smbus }: { tra
 }
 
 /** The decode as the right table. */
-export function DecodeTable({ result, actions }: { result: DecodeResult; actions?: DecodeRowActions }) {
+export function DecodeTable({ result, actions, spiMode }: { result: DecodeResult; actions?: DecodeRowActions; spiMode?: number }) {
   if (result.protocol === 'i2c') return <I2cTable transactions={result.transactions} rowAction={actions?.i2c} />
   if (result.protocol === 'uart') return <UartTable frames={result.frames} />
   if (result.protocol === 'usb') return <UsbTable result={result} />
@@ -897,7 +898,7 @@ export function DecodeTable({ result, actions }: { result: DecodeResult; actions
   if (result.protocol === 'pwm') return <PwmTable channels={result.channels} />
   if (result.protocol === 'onewire') return <OneWireTable transactions={result.transactions} />
   if (result.protocol === 'smbus' || result.protocol === 'pmbus') return <SmbusTable transactions={result.transactions} accent={DECODE_ACCENT[result.protocol]} />
-  return <SpiTable frames={result.frames} rowAction={actions?.spi} />
+  return <SpiTable frames={result.frames} rowAction={actions?.spi} mode={spiMode} />
 }
 
 /** The chips a decode puts on the waveform: each value on the LA channel that carried it. */

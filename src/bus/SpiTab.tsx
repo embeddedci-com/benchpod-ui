@@ -93,23 +93,23 @@ export function SpiTab({
   const tooLong = capturing && n > SEND_MAX_BYTES
 
   const send = () => sendWith(bytes)
-  const sendWith = async (bytes: string | null) => {
+  const sendWith = async (bytes: string | null, spiMode: number = Number(mode)) => {
     if (!bytes) return
     setBusy('send')
     setError(undefined)
     setLast(null)
     try {
       if (capturing && sendCapture) {
-        const decode: Record<string, unknown> = { protocol: 'spi', sclk: wired?.sck, mode: Number(mode) }
+        const decode: Record<string, unknown> = { protocol: 'spi', sclk: wired?.sck, mode: spiMode }
         if (wired?.mosi) decode.mosi = wired.mosi
         if (wired?.miso) decode.miso = wired.miso
         if (wired?.cs) decode.cs = wired.cs
-        const o = await sendCapture({ bus: 'spi', tx_hex: bytes, spi_mode: Number(mode), spi_hz: Number(hz) }, { decode })
+        const o = await sendCapture({ bus: 'spi', tx_hex: bytes, spi_mode: spiMode, spi_hz: Number(hz) }, { decode })
         if (o.error) setError(o.error)
         if (o.send && !o.send.error) setLast({ tx: bytes, rx: o.send.rx_hex ?? '', hz: 0 })
         return
       }
-      const r = await call('spi_transfer', { tx_hex: bytes, ...spiPinArgs(pins), hz: Number(hz), mode: Number(mode) })
+      const r = await call('spi_transfer', { tx_hex: bytes, ...spiPinArgs(pins), hz: Number(hz), mode: spiMode })
       const e = benchError(r)
       if (e) setError(e)
       const d = benchData<Xfer>(r)
@@ -125,8 +125,10 @@ export function SpiTab({
     if (!fill) return
     setDevice(false)
     setTx(spacedHex(fill.tx_hex))
+    // A trace decoded in another mode is sent again in that mode, not the tab's.
+    if (fill.mode !== undefined) setMode(String(fill.mode))
     onFilled?.()
-    if (fill.now) void sendWith(fill.tx_hex)
+    if (fill.now) void sendWith(fill.tx_hex, fill.mode)
     // only a new fill matters
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fill])
