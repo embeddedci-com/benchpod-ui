@@ -413,17 +413,17 @@ describe('vref (pin 21 from the DUT)', () => {
     expect('vref' in wiringProfileJson(effectiveWiring({ la_mv: 3300 }))).toBe(false)
     expect(wiringProfileJson(effectiveWiring({ la_mv: 3300, vref: 'dut' })).vref).toBe('dut')
   })
-  it('is valid on a v4 pod only, and not with another value', () => {
+  it('rejects external REF on every pod', () => {
     try {
       setPullBoard('v4')
-      expect(fields(validateWiring({ version: 2, la_mv: 3300, vref: 'dut' }).errors)).toEqual([])
+      expect(fields(validateWiring({ version: 2, la_mv: 3300, vref: 'dut' }).errors)).toEqual(['vref'])
       expect(fields(validateWiring({ version: 2, la_mv: 3300, vref: null }).errors)).toEqual([])
       expect(fields(validateWiring({ version: 2, la_mv: 3300, vref: 'pod' }).errors)).toEqual(['vref'])
       expect(fields(validateWiring({ version: 2, la_mv: 3300, vref: true }).errors)).toEqual(['vref'])
       setPullBoard('v3')
       const e = validateWiring({ version: 2, la_mv: 3300, vref: 'dut' }).errors
       expect(fields(e)).toEqual(['vref'])
-      expect(e[0].message).toContain('needs a BenchPod v4')
+      expect(e[0].message).toContain('VREF OUT only')
     } finally {
       setPullBoard('v3')
     }

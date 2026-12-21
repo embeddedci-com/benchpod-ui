@@ -165,6 +165,9 @@ export type Wiring = {
   swd_swclk: number | null
   swd_swdio: number | null
   /** true = the DUT's reset is wired to the pod's reset pin (J1 pin 22, rev3 pods). */
+  j1_3v3: boolean
+  j1_1v8: boolean
+  can_enabled: boolean
   swd_nreset: boolean
   /** OpenOCD target config, e.g. `target/stm32f4x.cfg`. */
   swd_target: string
@@ -396,6 +399,9 @@ export const WIRING_DEFAULTS: Wiring = {
   i2c_addr: '0x76',
   swd_swclk: 11,
   swd_swdio: 12,
+  j1_3v3: false,
+  j1_1v8: false,
+  can_enabled: false,
   swd_nreset: false,
   swd_target: '',
   jtag_tck: null,
@@ -791,12 +797,9 @@ export function validateWiring(raw: Record<string, unknown>): WiringIssues {
     if (!KNOWN_KEYS.has(k) && raw[k] !== undefined) err(k, `unknown key "${k}"; remove it`)
   }
   if (has('version') && raw.version !== 1 && raw.version !== 2) err('version', 'version must be 1 or 2')
-  if (has('la_mv') && raw.la_mv !== 1800 && raw.la_mv !== 3300)
-    err('la_mv', 'la_mv must be 1800 or 3300 (the LA bank voltage in mV)')
-  if (has('vref') && raw.vref !== null && raw.vref !== 'dut')
-    err('vref', "vref must be 'dut' (the DUT's own rail is wired to J1 pin 21) or null")
-  else if (raw.vref === 'dut' && currentPullBoard() !== 'v4') err('vref', "pin 21 from the DUT needs a BenchPod v4 (digital board v4)")
-  else if (raw.vref === 'dut' && raw.la_mv === 5000) err('vref', "pin 21 from the DUT does not go with 5 V I/O: 5 V is the pod's own source for pin 21")
+  if (has('la_mv') && raw.la_mv !== 1800 && raw.la_mv !== 3300 && raw.la_mv !== 5000)
+    err('la_mv', 'la_mv must be 1800, 3300 or 5000 (the LA bank voltage in mV)')
+  if (raw.vref != null) err('vref', 'J1.21 is VREF OUT only. Disconnect any DUT supply.')
   if (has('supply') && !isSupply(raw.supply))
     err('supply', "the supply must be '5v', 'external' or, on a BenchPod v4, '3v3' or '1v8'")
   if (has('efuse') && raw.efuse !== 1 && raw.efuse !== 2) err('efuse', "efuse is the old name of supply: 1 (5v) or 2 (external); use supply instead")
@@ -821,6 +824,9 @@ export function validateWiring(raw: Record<string, unknown>): WiringIssues {
   }
   if (has('debug_port') && raw.debug_port !== null && raw.debug_port !== 'swd' && raw.debug_port !== 'jtag')
     err('debug_port', 'debug_port must be "swd", "jtag" or null (automatic)')
+  for (const key of ['j1_3v3', 'j1_1v8', 'can_enabled'] as const) {
+    if (has(key) && typeof raw[key] !== 'boolean') err(key, key + ' must be true or false')
+  }
   if (has('swd_nreset') && typeof raw.swd_nreset !== 'boolean') err('swd_nreset', 'swd_nreset must be true or false')
   if (has('swd_target')) {
     if (typeof raw.swd_target !== 'string') err('swd_target', 'swd_target must be a string, e.g. "target/stm32f4x.cfg"')

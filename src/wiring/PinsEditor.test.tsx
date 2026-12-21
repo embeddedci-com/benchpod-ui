@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
+import { WiringProfilePicker } from './WiringProfilePicker'
 import { PinsEditor } from './PinsEditor'
 import { WIRING_UNDEFINED, type Wiring } from './model'
 
@@ -43,31 +44,17 @@ describe('PinsEditor', () => {
     fireEvent.click(await screen.findByRole('option', { name: '3.3 V' }))
     expect(last.supply).toBe('3v3')
   })
-  it('offers "Pin 21" only on a v4 pod, and writes vref', async () => {
-    const { unmount } = render(<MantineProvider><Host start={start} /></MantineProvider>)
-    expect(screen.queryByLabelText('Pin 21', { selector: 'input' })).toBeNull()
-    unmount()
-    function V4() {
-      const [w, setW] = useState(start)
-      last = w
-      return <PinsEditor wiring={w} vrefDut onChange={(p) => setW((x) => ({ ...x, ...p }))} />
-    }
-    render(<MantineProvider><V4 /></MantineProvider>)
-    const input = screen.getByLabelText('Pin 21', { selector: 'input' }) as HTMLInputElement
-    expect(input.value).toBe('From the pod')
-    fireEvent.click(input)
-    fireEvent.click(await screen.findByRole('option', { name: 'From the DUT' }))
-    expect(last.vref).toBe('dut')
+  it('shows independent J1 controls and never offers external REF', () => {
+    const changes: Partial<Wiring>[] = []
+    render(<MantineProvider><PinsEditor wiring={start} switchedSupplies vrefDut onChange={p => changes.push(p)} /></MantineProvider>)
+    expect(screen.queryByLabelText('Pin 21')).toBeNull()
+    for (const label of [/3.3 V output/, /1.8 V output/, /CAN ready/]) fireEvent.click(screen.getByLabelText(label))
+    expect(changes).toEqual([{ j1_3v3: true }, { j1_1v8: true }, { can_enabled: true }])
   })
-  it('takes Pin 21 back to the pod', async () => {
+  it('clears legacy external REF', () => {
     render(<MantineProvider><Host start={{ ...start, vref: 'dut' }} /></MantineProvider>)
-    fireEvent.click(screen.getByLabelText('Pin 21', { selector: 'input' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'From the pod' }))
+    fireEvent.click(screen.getByText('Remove external reference setting'))
     expect(last.vref).toBeNull()
-  })
-  it('shows "Pin 21" when the profile already says DUT, whatever the pod', () => {
-    render(<MantineProvider><Host start={{ ...start, vref: 'dut' }} /></MantineProvider>)
-    expect((screen.getByLabelText('Pin 21', { selector: 'input' }) as HTMLInputElement).value).toBe('From the DUT')
   })
   it('moves a role to the clicked pin', async () => {
     render(<MantineProvider><Host start={start} /></MantineProvider>)
@@ -149,4 +136,22 @@ describe('PinsEditor', () => {
     expect(screen.getByText(/64-67 \(0x40-0x43\)/)).toBeTruthy()
     expect(screen.getByLabelText('Channel', { selector: 'input' })).toBeTruthy()
   })
+})
+
+it('deactivates the active profile only through an explicit host action', () => {
+  let calls = 0
+  const show = (active: boolean, readOnly: boolean) => (
+    <MantineProvider>
+      <WiringProfilePicker profiles={[{name: 'demo', rev: 1, isDefault: active}]} selected="demo"
+        readOnly={readOnly} onSelect={() => {}} onDeactivate={() => { calls++ }} />
+    </MantineProvider>
+  )
+  const view = render(show(false, false))
+  expect(screen.queryByText('Deactivate')).toBeNull()
+  view.rerender(show(true, true))
+  fireEvent.click(screen.getByText('Deactivate'))
+  expect(calls).toBe(0)
+  view.rerender(show(true, false))
+  fireEvent.click(screen.getByText('Deactivate'))
+  expect(calls).toBe(1)
 })

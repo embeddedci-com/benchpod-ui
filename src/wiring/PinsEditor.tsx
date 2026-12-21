@@ -110,7 +110,6 @@ export function PinsEditor({
   initialPin = 1,
   live,
   switchedSupplies,
-  vrefDut,
 }: {
   /** The profile, effective (defaults filled in). */
   wiring: Wiring
@@ -125,7 +124,7 @@ export function PinsEditor({
   live?: LaPin[] | null
   /** The pod reports the hw fact `supply_3v3_1v8` (BenchPod v4): offer the 3.3 V and 1.8 V supplies as the board's power. */
   switchedSupplies?: boolean
-  /** The pod reports the hw fact `vref_out` (BenchPod v4): offer "Pin 21: from the DUT". */
+  /** Deprecated and ignored. REF is output only. */
   vrefDut?: boolean
 }) {
   const [sel, setSel] = useState(initialPin)
@@ -172,6 +171,7 @@ export function PinsEditor({
             { value: '0', label: 'Not set' },
             { value: '3300', label: '3.3 V' },
             { value: '1800', label: '1.8 V' },
+            ...(switchedSupplies || wiring.la_mv === 5000 ? [{ value: '5000', label: '5 V' }] : []),
           ]}
           value={String(wiring.la_mv || 0)}
           onChange={(v) => v != null && onChange({ la_mv: Number(v) || undefined })}
@@ -189,6 +189,7 @@ export function PinsEditor({
         <Select
           size="xs"
           label="Supply"
+          description="Used by power commands. Activating a profile does not start main power."
           data={[
             { value: '', label: 'Not set' },
             { value: '5v', label: SUPPLY_LABELS['5v'] },
@@ -204,29 +205,20 @@ export function PinsEditor({
         />
       </Group>
 
-      {/* Only on a v4 pod (or when the profile already says it, so it shows and can be changed back). */}
-      {vrefDut || wiring.vref === 'dut' ? (
-        <Group gap={4} align="flex-end" wrap="nowrap">
-          <Select
-            size="xs"
-            label="Pin 21"
-            data={[
-              { value: 'pod', label: 'From the pod' },
-              { value: 'dut', label: 'From the DUT' },
-            ]}
-            value={wiring.vref === 'dut' ? 'dut' : 'pod'}
-            onChange={(v) => v != null && onChange({ vref: v === 'dut' ? 'dut' : null })}
-            allowDeselect={false}
-            error={fieldErr('vref')}
-            disabled={disabled}
-            style={{ flex: 1 }}
-          />
-          <HelpTip label="pin 21" docs="/docs/benchpod-targets/5v#pin-21-dut">
-            The reference of the level shifters and pull resistors. From the DUT: its own I/O rail is wired to J1 pin
-            21 and the pod only checks it (1.65 to 5.5 V); power the DUT first. Not with 5 V I/O.
-          </HelpTip>
-        </Group>
-      ) : null}
+      {(switchedSupplies || wiring.j1_3v3 || wiring.j1_1v8 || wiring.can_enabled) && (
+        <Stack gap="xs">
+          <Text size="xs">I/O voltage also drives REF (J1.21). Keep it disconnected from DUT supplies. Leaving voltage unset disables REF on v4.1.</Text>
+          <Text size="xs" fw={600}>When active and on every boot</Text>
+          <Switch size="xs" label="3.3 V output · J1.17" checked={wiring.j1_3v3} disabled={disabled} onChange={e => onChange({ j1_3v3: e.currentTarget.checked })} />
+          <Switch size="xs" label="1.8 V output · J1.18" checked={wiring.j1_1v8} disabled={disabled} onChange={e => onChange({ j1_1v8: e.currentTarget.checked })} />
+          <Switch size="xs" label="CAN ready · J1.19–20" description="v4.1 leaves standby. Starting CAN also wakes it automatically." checked={wiring.can_enabled} disabled={disabled} onChange={e => onChange({ can_enabled: e.currentTarget.checked })} />
+        </Stack>
+      )}
+      {wiring.vref === 'dut' && (
+        <Alert color="red">J1.21 is VREF OUT only. Disconnect any DUT supply before clearing this legacy setting.
+          <button type="button" disabled={disabled} onClick={() => onChange({ vref: null })}>Remove external reference setting</button>
+        </Alert>
+      )}
 
       <SimpleGrid cols={7} spacing={4} verticalSpacing={4}>
         {pins.map((x) => (

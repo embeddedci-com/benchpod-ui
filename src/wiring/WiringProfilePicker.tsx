@@ -29,6 +29,7 @@ export function WiringProfilePicker({
   selected,
   onSelect,
   onMakeDefault,
+  onDeactivate,
   onDelete,
   onCreate,
   menu,
@@ -39,7 +40,9 @@ export function WiringProfilePicker({
   profiles: WiringProfileItem[]
   selected: string | null
   onSelect: (name: string) => void
-  /** Make this profile the active one (the pod's default). */
+  /** The host clears the boot selection without removing the profile. */
+  onDeactivate?: () => void
+  /** Apply now and at boot. */
   onMakeDefault?: (name: string) => void
   onDelete?: (name: string) => void
   /** Start a new profile with this name. */
@@ -95,6 +98,9 @@ export function WiringProfilePicker({
             </Button>
           </Tooltip>
         ) : null}
+        {current?.isDefault && onDeactivate && (
+          <Button size="compact-xs" variant="subtle" disabled={busy || readOnly} onClick={onDeactivate}>Deactivate</Button>
+        )}
         {onCreate ? (
           <Button
             size="compact-xs"
@@ -128,7 +134,7 @@ export function WiringProfilePicker({
                   </Menu.Item>
                   {current.isDefault ? (
                     <Text size="xs" c="dimmed" px="sm" pb={6} maw={220}>
-                      The active profile can&apos;t be deleted: make another one active first.
+                      The active profile can&apos;t be deleted: deactivate it or make another one active first.
                     </Text>
                   ) : null}
                 </>
