@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
+import { WiringProfilePicker } from './WiringProfilePicker'
 import { PinsEditor } from './PinsEditor'
 import { WIRING_UNDEFINED, type Wiring } from './model'
 
@@ -135,4 +136,22 @@ describe('PinsEditor', () => {
     expect(screen.getByText(/64-67 \(0x40-0x43\)/)).toBeTruthy()
     expect(screen.getByLabelText('Channel', { selector: 'input' })).toBeTruthy()
   })
+})
+
+it('deactivates the active profile only through an explicit host action', () => {
+  let calls = 0
+  const show = (active: boolean, readOnly: boolean) => (
+    <MantineProvider>
+      <WiringProfilePicker profiles={[{name: 'demo', rev: 1, isDefault: active}]} selected="demo"
+        readOnly={readOnly} onSelect={() => {}} onDeactivate={() => { calls++ }} />
+    </MantineProvider>
+  )
+  const view = render(show(false, false))
+  expect(screen.queryByText('Deactivate')).toBeNull()
+  view.rerender(show(true, true))
+  fireEvent.click(screen.getByText('Deactivate'))
+  expect(calls).toBe(0)
+  view.rerender(show(true, false))
+  fireEvent.click(screen.getByText('Deactivate'))
+  expect(calls).toBe(1)
 })
