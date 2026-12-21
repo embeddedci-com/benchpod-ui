@@ -43,31 +43,17 @@ describe('PinsEditor', () => {
     fireEvent.click(await screen.findByRole('option', { name: '3.3 V' }))
     expect(last.supply).toBe('3v3')
   })
-  it('offers "Pin 21" only on a v4 pod, and writes vref', async () => {
-    const { unmount } = render(<MantineProvider><Host start={start} /></MantineProvider>)
-    expect(screen.queryByLabelText('Pin 21', { selector: 'input' })).toBeNull()
-    unmount()
-    function V4() {
-      const [w, setW] = useState(start)
-      last = w
-      return <PinsEditor wiring={w} vrefDut onChange={(p) => setW((x) => ({ ...x, ...p }))} />
-    }
-    render(<MantineProvider><V4 /></MantineProvider>)
-    const input = screen.getByLabelText('Pin 21', { selector: 'input' }) as HTMLInputElement
-    expect(input.value).toBe('From the pod')
-    fireEvent.click(input)
-    fireEvent.click(await screen.findByRole('option', { name: 'From the DUT' }))
-    expect(last.vref).toBe('dut')
+  it('shows independent J1 controls and never offers external REF', () => {
+    const changes: Partial<Wiring>[] = []
+    render(<MantineProvider><PinsEditor wiring={start} switchedSupplies vrefDut onChange={p => changes.push(p)} /></MantineProvider>)
+    expect(screen.queryByLabelText('Pin 21')).toBeNull()
+    for (const label of [/3.3 V output/, /1.8 V output/, /CAN ready/]) fireEvent.click(screen.getByLabelText(label))
+    expect(changes).toEqual([{ j1_3v3: true }, { j1_1v8: true }, { can_enabled: true }])
   })
-  it('takes Pin 21 back to the pod', async () => {
+  it('clears legacy external REF', () => {
     render(<MantineProvider><Host start={{ ...start, vref: 'dut' }} /></MantineProvider>)
-    fireEvent.click(screen.getByLabelText('Pin 21', { selector: 'input' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'From the pod' }))
+    fireEvent.click(screen.getByText('Remove external reference setting'))
     expect(last.vref).toBeNull()
-  })
-  it('shows "Pin 21" when the profile already says DUT, whatever the pod', () => {
-    render(<MantineProvider><Host start={{ ...start, vref: 'dut' }} /></MantineProvider>)
-    expect((screen.getByLabelText('Pin 21', { selector: 'input' }) as HTMLInputElement).value).toBe('From the DUT')
   })
   it('moves a role to the clicked pin', async () => {
     render(<MantineProvider><Host start={start} /></MantineProvider>)
