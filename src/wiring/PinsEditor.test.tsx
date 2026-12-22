@@ -51,6 +51,11 @@ describe('PinsEditor', () => {
     for (const label of [/3.3 V output/, /1.8 V output/, /CAN ready/]) fireEvent.click(screen.getByLabelText(label))
     expect(changes).toEqual([{ j1_3v3: true }, { j1_1v8: true }, { can_enabled: true }])
   })
+  it('says that turning both J1 outputs on is what allows both', async () => {
+    render(<MantineProvider><PinsEditor wiring={start} switchedSupplies onChange={() => {}} /></MantineProvider>)
+    fireEvent.mouseEnter(screen.getByLabelText('Help: both supplies on'))
+    expect(await screen.findByText(/Turn on both here if your board needs both/)).toBeTruthy()
+  })
   it('clears legacy external REF', () => {
     render(<MantineProvider><Host start={{ ...start, vref: 'dut' }} /></MantineProvider>)
     fireEvent.click(screen.getByText('Remove external reference setting'))

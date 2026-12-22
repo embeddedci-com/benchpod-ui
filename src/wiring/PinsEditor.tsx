@@ -208,7 +208,12 @@ export function PinsEditor({
       {(switchedSupplies || wiring.j1_3v3 || wiring.j1_1v8 || wiring.can_enabled) && (
         <Stack gap="xs">
           <Text size="xs">I/O voltage also drives REF (J1.21). Keep it disconnected from DUT supplies. Leaving voltage unset disables REF on v4.1.</Text>
-          <Text size="xs" fw={600}>When active and on every boot</Text>
+          <Group gap={4}>
+            <Text size="xs" fw={600}>When active and on every boot</Text>
+            <HelpTip label="both supplies on" docs="/docs/benchpod-pinout?board=stacked#j1-both">
+              The pod keeps only one of the 3.3 V and 1.8 V outputs on at a time. Turn on both here if your board needs both.
+            </HelpTip>
+          </Group>
           <Switch size="xs" label="3.3 V output · J1.17" checked={wiring.j1_3v3} disabled={disabled} onChange={e => onChange({ j1_3v3: e.currentTarget.checked })} />
           <Switch size="xs" label="1.8 V output · J1.18" checked={wiring.j1_1v8} disabled={disabled} onChange={e => onChange({ j1_1v8: e.currentTarget.checked })} />
           <Switch size="xs" label="CAN ready · J1.19–20" description="v4.1 leaves standby. Starting CAN also wakes it automatically." checked={wiring.can_enabled} disabled={disabled} onChange={e => onChange({ can_enabled: e.currentTarget.checked })} />

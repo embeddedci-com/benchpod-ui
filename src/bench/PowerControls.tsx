@@ -57,7 +57,9 @@ export function PowerControls({ call, pollMs = POLL_MS }: { call: BenchCall; pol
   const [profile, setProfile] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<{ supply: SupplyName; why: string } | null>(null)
   const [askRestart, setAskRestart] = useState(false)
+  // A refused switch stays shown until the next one or a close; a failed read clears with the next read.
   const [error, setError] = useState<string | undefined>()
+  const [readError, setReadError] = useState<string | undefined>()
   const [busy, setBusy] = useState<SupplyName | null>(null)
   const [history, setHistory] = useState<{ internal: number; external: number }[]>([])
   const alive = useRef(true)
@@ -70,9 +72,9 @@ export function PowerControls({ call, pollMs = POLL_MS }: { call: BenchCall; pol
     const ext = s && meterOf(s, 'external', 'external')
     if (s && five && ext) {
       setStatus(s)
-      setError(undefined)
+      setReadError(undefined)
       setHistory((h) => [...h, { internal: five.enabled ? five.current : 0, external: ext.enabled ? ext.current : 0 }].slice(-HISTORY))
-    } else setError(benchError(r))
+    } else setReadError(benchError(r))
   }
 
   const readWiring = async () => {
@@ -110,6 +112,7 @@ export function PowerControls({ call, pollMs = POLL_MS }: { call: BenchCall; pol
       return
     }
     setConfirm(null)
+    setError(undefined)
     setBusy(supply)
     try {
       const args: Record<string, unknown> = supplyArgs(supply)
@@ -126,6 +129,7 @@ export function PowerControls({ call, pollMs = POLL_MS }: { call: BenchCall; pol
   // Restart the board: the supply that is on goes off, then on again with the chosen profile.
   const restart = async () => {
     setAskRestart(false)
+    setError(undefined)
     const supply: SupplyName = restartSupply
     setBusy(supply)
     try {
@@ -262,10 +266,10 @@ export function PowerControls({ call, pollMs = POLL_MS }: { call: BenchCall; pol
           {status.pod.total_current != null ? ` · total from USB-C ${fmtSi(status.pod.total_current, 'A')}` : ''}
         </Text>
       ) : null}
-      {error ? (
-        <Alert color="red" variant="light" p="xs" withCloseButton onClose={() => setError(undefined)}>
+      {error || readError ? (
+        <Alert color="red" variant="light" p="xs" withCloseButton onClose={() => { setError(undefined); setReadError(undefined) }}>
           <Text size="xs" style={{ whiteSpace: 'pre-wrap' }}>
-            {error}
+            {error || readError}
           </Text>
         </Alert>
       ) : null}
