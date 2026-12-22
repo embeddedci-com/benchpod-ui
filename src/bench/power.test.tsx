@@ -50,9 +50,10 @@ describe('PowerControls', () => {
       if (tool === 'power_status')
         return {
           text: '',
-          structured: { supplies: { '5v': rail(false), external: rail(false), ...(switched ? { '3v3': { enabled: true }, '1v8': { enabled: true } } : {}) } },
+          structured: { supplies: { '5v': rail(false), external: rail(false), ...(switched ? { '3v3': { enabled: true }, '1v8': { enabled: false } } : {}) } },
         } as BenchResult
       if (tool === 'wiring') return { text: '', structured: { profile_name: 'p', default_profile: 'p', profiles: [{ name: 'p' }], supply: '3v3', la_voltage: 3.3 } } as BenchResult
+      if (tool === 'power_on') return { text: 'BP0122: Cannot switch 1v8 on while 3v3 is on', is_error: true } as BenchResult
       return { text: 'ok', structured: {} } as BenchResult
     }) as unknown as BenchCall
     const { unmount } = render(
@@ -62,9 +63,14 @@ describe('PowerControls', () => {
     )
     expect(await screen.findByText('3.3 V')).toBeTruthy()
     expect(await screen.findByText(/power 3\.3 V/)).toBeTruthy()
+    // The pod refuses the second output (BP0122): the tab shows why, and the switch stays off.
     fireEvent.click(screen.getByRole('switch', { name: /1\.8 V/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Power on' }))
+    expect(await screen.findByText(/BP0122: Cannot switch 1v8 on while 3v3 is on/)).toBeTruthy()
+    expect((screen.getByRole('switch', { name: /1\.8 V/ }) as HTMLInputElement).checked).toBe(false)
+    fireEvent.click(screen.getByRole('switch', { name: /3\.3 V/ }))
     await waitFor(() => expect(calls.some((c) => c.tool === 'power_off')).toBe(true))
-    expect(calls.find((c) => c.tool === 'power_off')?.args).toEqual({ supply: '1v8' })
+    expect(calls.find((c) => c.tool === 'power_off')?.args).toEqual({ supply: '3v3' })
     unmount()
     switched = false
     render(
