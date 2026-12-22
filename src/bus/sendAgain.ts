@@ -4,7 +4,8 @@ import type { DecodeTransaction, SpiFrame } from '../capture/DecodeTables'
 
 export type SendAgain =
   | { bus: 'i2c'; addr: number; write_hex: string; read: number }
-  | { bus: 'spi'; tx_hex: string }
+  /** mode: the SPI mode the trace was decoded with, when known (else the tab keeps its own). */
+  | { bus: 'spi'; tx_hex: string; mode?: number }
 
 /** What to send again, and whether to send it at once (else only fill the send box). */
 export type SendAgainRequest = SendAgain & { now: boolean }
@@ -24,15 +25,16 @@ export function i2cSendAgain(t: DecodeTransaction): SendAgain | null {
 
 /**
  * SPI words grouped into transfers: a gap longer than four words starts a new one (the decode
- * gives words, not CS frames). Each group is keyed by the index of its first word.
+ * gives words, not CS frames). Each group is keyed by the index of its first word. ``mode`` is the
+ * SPI mode the words were decoded with, when known: the transfer is sent again in it.
  */
-export function spiBursts(frames: SpiFrame[]): Map<number, SendAgain> {
+export function spiBursts(frames: SpiFrame[], mode?: number): Map<number, SendAgain> {
   const out = new Map<number, SendAgain>()
   let first: SpiFrame | null = null
   let tx = ''
   let prev: SpiFrame | null = null
   const flush = () => {
-    if (first && tx) out.set(first.index, { bus: 'spi', tx_hex: tx })
+    if (first && tx) out.set(first.index, mode === undefined ? { bus: 'spi', tx_hex: tx } : { bus: 'spi', tx_hex: tx, mode })
   }
   for (const f of frames) {
     const word = Math.max(f.end_us - f.start_us, 0.001)

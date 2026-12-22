@@ -185,16 +185,16 @@ export function BusDashboard({
         </Button>
       </Group>
     )
-    const bursts = new WeakMap<SpiFrame[], Map<number, SendAgain>>()
+    const bursts = new WeakMap<SpiFrame[], { mode?: number; map: Map<number, SendAgain> }>()
     return {
       i2c: (t) => {
         const s = i2cSendAgain(t)
         return s ? buttons(s, `transaction ${t.id}`) : null
       },
-      spi: (f, all) => {
+      spi: (f, all, mode) => {
         let b = bursts.get(all)
-        if (!b) bursts.set(all, (b = spiBursts(all)))
-        const s = b.get(f.index)
+        if (!b || b.mode !== mode) bursts.set(all, (b = { mode, map: spiBursts(all, mode) }))
+        const s = b.map.get(f.index)
         return s ? buttons(s, `the transfer from word ${f.index}`) : null
       },
     }

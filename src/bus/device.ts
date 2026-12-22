@@ -191,7 +191,10 @@ export function encodeValue(r: DeviceReg, input: string): { hex: string } | { er
   }
   if (r.type === 'bytes') {
     const h = t.toLowerCase().replace(/0x/g, '').replace(/[\s,]+/g, '')
-    return /^([0-9a-f]{2})+$/.test(h) ? { hex: h } : { error: 'hex bytes' }
+    if (!/^([0-9a-f]{2})+$/.test(h)) return { error: 'hex bytes' }
+    // Exactly the register's bytes: fewer leaves part of it unwritten, more runs into the next one.
+    if (h.length !== 2 * r.size) return { error: `${r.size} hex byte${r.size === 1 ? '' : 's'}` }
+    return { hex: h }
   }
   const n = r.size
   let v: number

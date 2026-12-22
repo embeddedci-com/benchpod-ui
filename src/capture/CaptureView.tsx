@@ -185,6 +185,8 @@ export function CaptureView({
   const [servo, setServo] = useState(false)
   const [pec, setPec] = useState('auto')
   const [decoded, setDecoded] = useState<DecodeData | null>(null)
+  // The SPI mode of the decode this view asked for (the decode result does not say it).
+  const [spiDecode, setSpiDecode] = useState<{ seq: number; mode: number } | null>(null)
   const [overlay, setOverlay] = useState(true)
 
   // The wiring names the lanes and fills in the decode channels.
@@ -290,7 +292,11 @@ export function CaptureView({
       const r = await call('decode_la', args)
       const e = benchError(r)
       if (e) setError(e)
-      else setDecoded(await fetchCapture('decode'))
+      else {
+        const d = await fetchCapture('decode')
+        setDecoded(d)
+        setSpiDecode(protocol === 'spi' ? { seq: d.seq, mode: Number(spiMode) } : null)
+      }
     } finally {
       setBusy(false)
     }
@@ -485,7 +491,7 @@ export function CaptureView({
               </Group>
             </Alert>
           ) : null}
-          {result ? <DecodeTable result={result} actions={decodeActions} /> : null}
+          {result ? <DecodeTable result={result} actions={decodeActions} spiMode={spiDecode && spiDecode.seq === result.seq ? spiDecode.mode : undefined} /> : null}
         </Stack>
       ) : null}
     </Stack>
