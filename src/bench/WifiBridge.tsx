@@ -24,6 +24,28 @@ export type WifiStatus = {
   }
 }
 
+/** `benchpod wifi-bridge status --json` (CLI 0.12.6), the same facts in the CLI's own shape. */
+export type CliBridgeStatus = {
+  mode?: string
+  state?: string
+  ssid?: string
+  rssi_dbm?: number | null
+  channel?: number | null
+  mac?: string
+  version?: string
+  paired?: boolean
+  genuine?: boolean
+  problem?: string
+}
+
+/** The CLI's answer as the pod's. undefined for anything else (an older CLI prints an error). */
+export function fromCli(c: CliBridgeStatus | null | undefined): WifiStatus | undefined {
+  if (c?.mode === 'none') return { state: c.state }
+  if (c?.mode !== 'pod') return undefined
+  const { rssi_dbm, channel, mac, paired, genuine, problem } = c
+  return { state: c.state, ssid: c.ssid, via: 'wifi-bridge', bridge: { mac, fw: c.version, paired, genuine, problem, rssi_dbm, channel } }
+}
+
 export type BridgeProblem = { text: string; command?: string }
 export type BridgeView = {
   label: string

@@ -375,10 +375,11 @@ describe('PodSettings (firmware 4.0)', () => {
   it('shows the Wi-Fi bridge, and resets it with one question only', async () => {
     const { PodSettings } = await import('./PodSettings')
     const call = vi.fn(async (): Promise<BenchResult> => ({ text: '', structured: { firmware: { version: '4.2.8' } } }))
-    const wifi = { state: 'connected', ssid: 'lab', via: 'wifi-bridge', bridge: { mac: 'ec:c9:ff:00:00:01', fw: '0.1.9', paired: true, genuine: true } }
+    const wifi = { mode: 'pod', state: 'connected', connected: true, ssid: 'lab', rssi_dbm: -50, channel: 6, mac: 'ec:c9:ff:00:00:01', version: '0.1.9', paired: true, genuine: true }
     const podCall = vi.fn<BenchCall>(async (tool) => ({ text: tool === 'wifi-bridge-status' ? JSON.stringify(wifi) : 'ok' }))
     render(<MantineProvider env="test"><PodSettings call={call} podCall={podCall} /></MantineProvider>)
-    fireEvent.click(await screen.findByRole('button', { name: 'Reset…' }))
+    expect((await screen.findByTestId('wifi-bridge')).textContent).toContain('lab · -50 dBm (good) · channel 6')
+    fireEvent.click(screen.getByRole('button', { name: 'Reset…' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Reset' }))
     // approved: the panel asked, so the host does not ask again.
     await waitFor(() => expect(podCall).toHaveBeenCalledWith('wifi-bridge-reset', {}, { approved: true }))
