@@ -21,7 +21,17 @@ export type WifiStatus = {
     problem?: string | null
     rssi_dbm?: number | null
     channel?: number | null
+    /** Bridge firmware 0.1.10 with pod firmware 4.2.9: whose traffic it carries. Left out by older ones. */
+    mode?: string
+    /** Its phone setup is open. */
+    setup?: boolean
   }
+}
+
+export type BridgeMode = 'pod' | 'generic'
+export const BRIDGE_MODES: Record<BridgeMode, { name: string; what: string }> = {
+  pod: { name: 'BenchPod', what: "only this pod's traffic" },
+  generic: { name: 'Generic', what: 'every device on its Ethernet port' },
 }
 
 /** `benchpod wifi-bridge status --json` (CLI 0.12.6), the same facts in the CLI's own shape. */
@@ -36,14 +46,16 @@ export type CliBridgeStatus = {
   paired?: boolean
   genuine?: boolean
   problem?: string
+  bridge_mode?: string
+  setup?: boolean
 }
 
 /** The CLI's answer as the pod's. undefined for anything else (an older CLI prints an error). */
 export function fromCli(c: CliBridgeStatus | null | undefined): WifiStatus | undefined {
   if (c?.mode === 'none') return { state: c.state }
   if (c?.mode !== 'pod') return undefined
-  const { rssi_dbm, channel, mac, paired, genuine, problem } = c
-  return { state: c.state, ssid: c.ssid, via: 'wifi-bridge', bridge: { mac, fw: c.version, paired, genuine, problem, rssi_dbm, channel } }
+  const { rssi_dbm, channel, mac, paired, genuine, problem, setup } = c
+  return { state: c.state, ssid: c.ssid, via: 'wifi-bridge', bridge: { mac, fw: c.version, paired, genuine, problem, rssi_dbm, channel, mode: c.bridge_mode, setup } }
 }
 
 export type BridgeProblem = { text: string; command?: string }
@@ -73,6 +85,7 @@ export function bridgeView(s: WifiStatus): BridgeView {
       color: 'red',
       problem: { text: 'The bridge has no valid certificate, so the pod does not give it your Wi-Fi password. Contact EmbeddedCI for a new certificate.' },
     }
+  if (b.setup) return { label: 'Phone setup open', color: 'blue' }
   switch (s.state) {
     case 'connected':
       return { label: 'Connected', color: 'green', ...(b.problem ? { problem: { text: b.problem } } : {}) }
@@ -112,13 +125,23 @@ function Row({ label, help, children }: { label: string; help?: string; children
   )
 }
 
-type Action = 'restart' | 'reset'
+type Action = 'restart' | 'reset' | BridgeMode
 
 const CONFIRM: Record<Action, { title: string; button: string; body: string }> = {
   restart: {
     title: 'Restart the Wi-Fi bridge?',
     button: 'Restart',
     body: 'If the pod is only online through the bridge, it is offline for about 20 seconds.',
+  },
+  generic: {
+    title: 'Switch the bridge to Generic?',
+    button: 'Switch',
+    body: 'It then serves every device on its Ethernet port, this pod included. It keeps its Wi-Fi network and restarts, so the pod can be offline for about 20 seconds.',
+  },
+  pod: {
+    title: 'Switch the bridge to BenchPod?',
+    button: 'Switch',
+    body: 'It then carries only the traffic of this pod: other devices on the same switch lose their network. It keeps its Wi-Fi network and restarts, so the pod can be offline for about 20 seconds.',
   },
   reset: {
     title: 'Reset the Wi-Fi bridge?',
@@ -131,6 +154,7 @@ export function WifiBridgePanel({
   status,
   onRestart,
   onReset,
+  onSetMode,
   onChangeNetwork,
   disabledReason,
   stale,
@@ -140,6 +164,8 @@ export function WifiBridgePanel({
   /** Sends the command. Resolves to an error text, or undefined when the pod took it. */
   onRestart: () => Promise<string | undefined>
   onReset: () => Promise<string | undefined>
+  /** Left out, or a bridge that reports no mode: the mode is shown but cannot be switched. */
+  onSetMode?: (mode: BridgeMode) => Promise<string | undefined>
   /** Opens the host's own way to set Wi-Fi. Left out: no button. */
   onChangeNetwork?: () => void
   /** Why nothing can be changed now (pod offline, no permission). */
@@ -152,7 +178,7 @@ export function WifiBridgePanel({
   const [error, setError] = useState<string | undefined>()
   const [done, setDone] = useState<Action | null>(null)
   // A newer status says more than "is restarting". After a reset the way back stays on the page.
-  useEffect(() => setDone((d) => (d === 'restart' ? null : d)), [status])
+  useEffect(() => setDone((d) => (d === 'reset' ? d : null)), [status])
   if (!status || (!hasBridge(status) && !needsBridge(status))) return null
 
   const run = async (a: Action) => {
@@ -160,7 +186,7 @@ export function WifiBridgePanel({
     setError(undefined)
     setDone(null)
     try {
-      const e = await (a === 'restart' ? onRestart() : onReset())
+      const e = await (a === 'restart' ? onRestart() : a === 'reset' ? onReset() : onSetMode!(a))
       if (e) setError(e)
       else setDone(a)
     } finally {
@@ -173,6 +199,8 @@ export function WifiBridgePanel({
   const view = bridge ? bridgeView(status) : null
   const signal = bridge ? signalText(bridge.rssi_dbm) : undefined
   const off = !!disabledReason || busy
+  const mode = bridge?.mode === 'pod' || bridge?.mode === 'generic' ? bridge.mode : undefined
+  const other: BridgeMode = mode === 'pod' ? 'generic' : 'pod'
 
   return (
     <Stack gap="xs" data-testid="wifi-bridge">
@@ -197,8 +225,24 @@ export function WifiBridgePanel({
       {bridge ? (
         <Table fz="sm" withRowBorders={false} verticalSpacing={4} horizontalSpacing={0}>
           <Table.Tbody>
-            <Row label="Mode" help="The bridge carries only this pod's traffic. For several devices behind one bridge, reset it and set it up by phone instead.">
-              Managed by this pod
+            <Row
+              label="Mode"
+              help="BenchPod: the bridge carries only this pod's traffic. Generic: a normal Ethernet to Wi-Fi bridge for every device on its port. It chooses once by itself, from what is on the cable."
+            >
+              {mode ? (
+                <Group gap="xs">
+                  <Text size="sm">
+                    {BRIDGE_MODES[mode].name}: {BRIDGE_MODES[mode].what}
+                  </Text>
+                  {onSetMode ? (
+                    <Button size="compact-xs" variant="light" disabled={off} onClick={() => setAsk(other)}>
+                      Switch to {BRIDGE_MODES[other].name}…
+                    </Button>
+                  ) : null}
+                </Group>
+              ) : (
+                'Managed by this pod'
+              )}
             </Row>
             <Row label="Network">
               {status.ssid || 'None'}
@@ -256,7 +300,7 @@ export function WifiBridgePanel({
       ) : null}
       {done ? (
         <Text size="sm" role="status">
-          {done === 'restart'
+          {done !== 'reset'
             ? 'The bridge is restarting.'
             : 'The bridge is reset. To put the pod back on Wi-Fi, connect it over USB and set up Wi-Fi again.'}
         </Text>

@@ -8,7 +8,7 @@ import { fromCli, hasBridge, needsBridge, WifiBridgePanel, type CliBridgeStatus,
 // The pod's own settings, the web app's Settings tab for a host's bench panel: an overview, its
 // network (Wi-Fi, LAN access, HTTPS-only, the USB network adapter), the signature policy, and
 // deregistering. `call` runs the MCP tools (status, lan_tls); `podCall` runs the host's pod
-// commands (the desktop app: the benchpod CLI's show-network, scan-wifi, set-wifi, clear-wifi, wifi-bridge-status, -restart and -reset,
+// commands (the desktop app: the benchpod CLI's show-network, scan-wifi, set-wifi, clear-wifi, wifi-bridge-status, -restart, -reset and -mode,
 // lan-policy, usb-network, sig-policy, deregister), with the same answer shape and confirmations.
 
 type Status = {
@@ -67,8 +67,8 @@ export function PodSettings({ call, podCall, offline }: { call: BenchCall; podCa
   useEffect(() => {
     void load().then(loadBridge)
   }, [load, loadBridge])
-  const bridgeAction = async (command: string) => {
-    const r = await podCall(command, {}, { approved: true }) // the panel asked
+  const bridgeAction = async (command: string, args = {}) => {
+    const r = await podCall(command, args, { approved: true }) // the panel asked
     const e = benchError(r)
     if (!e) setTimeout(() => void loadBridge(), 12_000)
     return e
@@ -137,6 +137,7 @@ export function PodSettings({ call, podCall, offline }: { call: BenchCall; podCa
           status={wifi}
           onRestart={() => bridgeAction('wifi-bridge-restart')}
           onReset={() => bridgeAction('wifi-bridge-reset')}
+          onSetMode={(mode) => bridgeAction('wifi-bridge-mode', { mode })}
           onChangeNetwork={() => ssidRef.current?.focus()}
           disabledReason={busy ? 'Another change is running' : undefined}
         />

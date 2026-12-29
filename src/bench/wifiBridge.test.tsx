@@ -52,6 +52,7 @@ describe('bridgeView', () => {
 describe('fromCli', () => {
   it('knows no bridge from a failure', () => {
     expect(needsBridge(fromCli({ mode: 'none', state: 'absent' }))).toBe(true)
+    expect(fromCli({ mode: 'pod', state: 'connected', bridge_mode: 'generic' })?.bridge?.mode).toBe('generic')
     expect([fromCli(undefined), fromCli({ mode: 'standalone' })]).toEqual([undefined, undefined])
   })
 })
@@ -93,6 +94,25 @@ describe('WifiBridgePanel', () => {
     await waitFor(() => expect(screen.getByText('the pod is busy')).toBeTruthy())
     expect(screen.queryByRole('status')).toBeNull()
   })
+
+  it('shows the mode and switches it after a warning', async () => {
+    const onSetMode = vi.fn(async (): Promise<string | undefined> => undefined)
+    show(with_({}, { mode: 'generic' }), { onSetMode })
+    expect(screen.getByTestId('wifi-bridge').textContent).toContain('Generic: every device on its Ethernet port')
+    fireEvent.click(screen.getByRole('button', { name: 'Switch to BenchPod…' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.textContent).toContain('other devices on the same switch lose their network')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Switch' }))
+    await waitFor(() => expect(onSetMode).toHaveBeenCalledWith('pod'))
+  })
+
+  it('offers no switch for a bridge that reports no mode', () => {
+    show(connected, { onSetMode: async () => undefined })
+    expect(screen.queryByRole('button', { name: /Switch to/ })).toBeNull()
+  })
+
+  it('says when phone setup is open', () =>
+    expect(bridgeView(with_({ state: 'unconfigured' }, { setup: true })).label).toBe('Phone setup open'))
 
   it('drops the restart note once the pod reports again', async () => {
     const props = { onRestart: async () => undefined, onReset: async () => undefined }
