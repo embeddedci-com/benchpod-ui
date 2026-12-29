@@ -132,6 +132,15 @@ export function PodSettings({ call, podCall, offline }: { call: BenchCall; podCa
       )}
 
       <Divider label="Wi-Fi" labelPosition="left" />
+      {hasBridge(wifi) || needsBridge(wifi) ? (
+        <WifiBridgePanel
+          status={wifi}
+          onRestart={() => bridgeAction('wifi-bridge-restart')}
+          onReset={() => bridgeAction('wifi-bridge-reset')}
+          onChangeNetwork={() => ssidRef.current?.focus()}
+          disabledReason={busy ? 'Another change is running' : undefined}
+        />
+      ) : null}
       <Text size="xs" c="dimmed">
         Over the pod&apos;s USB console.{' '}
         <HelpTip label="Wi-Fi" docs="/docs/benchpod-getting-started#4-get-the-pod-online">
@@ -166,16 +175,6 @@ export function PodSettings({ call, podCall, offline }: { call: BenchCall; podCa
           Join
         </Button>
       </Group>
-
-      {hasBridge(wifi) || needsBridge(wifi) ? (
-        <WifiBridgePanel
-          status={wifi}
-          onRestart={() => bridgeAction('wifi-bridge-restart')}
-          onReset={() => bridgeAction('wifi-bridge-reset')}
-          onChangeNetwork={() => ssidRef.current?.focus()}
-          disabledReason={busy ? 'Another change is running' : undefined}
-        />
-      ) : null}
 
       <Divider label="Network access" labelPosition="left" />
       <Group gap="md" align="flex-end">

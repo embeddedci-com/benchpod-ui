@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Alert, Badge, Button, Code, Group, Modal, Stack, Table, Text } from '@mantine/core'
 import { HelpTip } from '../help/HelpTip'
 
@@ -129,6 +129,8 @@ export function WifiBridgePanel({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>()
   const [done, setDone] = useState<Action | null>(null)
+  // A newer status says more than "is restarting". After a reset the way back stays on the page.
+  useEffect(() => setDone((d) => (d === 'restart' ? null : d)), [status])
   if (!status || (!hasBridge(status) && !needsBridge(status))) return null
 
   const run = async (a: Action) => {

@@ -87,6 +87,21 @@ describe('WifiBridgePanel', () => {
     expect(screen.queryByRole('status')).toBeNull()
   })
 
+  it('drops the restart note once the pod reports again', async () => {
+    const props = { onRestart: async () => undefined, onReset: async () => undefined }
+    const ui = (s: WifiStatus) => (
+      <MantineProvider env="test">
+        <WifiBridgePanel status={s} {...props} />
+      </MantineProvider>
+    )
+    const { rerender } = render(ui(connected))
+    fireEvent.click(screen.getByRole('button', { name: 'Restart' }))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Restart' }))
+    expect((await screen.findByRole('status')).textContent).toContain('restarting')
+    rerender(ui({ ...connected }))
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+  })
+
   it('changes nothing while the pod is offline', () => {
     show(connected, { stale: true, disabledReason: 'Pod is offline' })
     expect(screen.getByText('Last seen: Connected')).toBeTruthy()
