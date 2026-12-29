@@ -3,7 +3,7 @@ import { Alert, Button, Divider, Group, PasswordInput, SegmentedControl, Stack, 
 import { TerminalText } from '../results/ResultView'
 import { benchData, benchError, type BenchCall, type BenchResult } from './benchCall'
 import { HelpTip } from '../help/HelpTip'
-import { hasBridge, needsBridge, WifiBridgePanel, type WifiStatus } from './WifiBridge'
+import { fromCli, hasBridge, needsBridge, WifiBridgePanel, type CliBridgeStatus, type WifiStatus } from './WifiBridge'
 
 // The pod's own settings, the web app's Settings tab for a host's bench panel: an overview, its
 // network (Wi-Fi, LAN access, HTTPS-only, the USB network adapter), the signature policy, and
@@ -62,7 +62,7 @@ export function PodSettings({ call, podCall, offline }: { call: BenchCall; podCa
   // The Wi-Fi bridge of a BenchPod v4. A CLI or pod that does not know the command: no section.
   const loadBridge = useCallback(async () => {
     const r = await podCall('wifi-bridge-status', {}, { poll: true })
-    setWifi(benchData<WifiStatus>(r) ?? null)
+    setWifi(fromCli(benchData<CliBridgeStatus>(r)) ?? null)
   }, [podCall])
   useEffect(() => {
     void load().then(loadBridge)

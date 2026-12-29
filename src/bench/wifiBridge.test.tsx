@@ -2,7 +2,7 @@
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MantineProvider } from '@mantine/core'
-import { WifiBridgePanel, bridgeView, hasBridge, needsBridge, signalText, type WifiStatus } from './WifiBridge'
+import { WifiBridgePanel, bridgeView, fromCli, hasBridge, needsBridge, signalText, type WifiStatus } from './WifiBridge'
 
 beforeAll(() => {
   window.matchMedia ??= ((q: string) => ({ matches: false, media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false })) as never
@@ -46,6 +46,13 @@ describe('bridgeView', () => {
 
   it('rates the signal', () => {
     expect([signalText(-51), signalText(-65), signalText(-80), signalText(null)]).toEqual(['-51 dBm (good)', '-65 dBm (fair)', '-80 dBm (weak)', undefined])
+  })
+})
+
+describe('fromCli', () => {
+  it('knows no bridge from a failure', () => {
+    expect(needsBridge(fromCli({ mode: 'none', state: 'absent' }))).toBe(true)
+    expect([fromCli(undefined), fromCli({ mode: 'standalone' })]).toEqual([undefined, undefined])
   })
 })
 
