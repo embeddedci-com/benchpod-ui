@@ -1,13 +1,14 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button, Divider, Group, PasswordInput, SegmentedControl, Stack, Switch, Table, Text, TextInput } from '@mantine/core'
 import { TerminalText } from '../results/ResultView'
 import { benchData, benchError, type BenchCall, type BenchResult } from './benchCall'
 import { HelpTip } from '../help/HelpTip'
+import { hasBridge, needsBridge, WifiBridgePanel, type WifiStatus } from './WifiBridge'
 
 // The pod's own settings, the web app's Settings tab for a host's bench panel: an overview, its
 // network (Wi-Fi, LAN access, HTTPS-only, the USB network adapter), the signature policy, and
 // deregistering. `call` runs the MCP tools (status, lan_tls); `podCall` runs the host's pod
-// commands (the desktop app: the benchpod CLI's show-network, scan-wifi, set-wifi, clear-wifi,
+// commands (the desktop app: the benchpod CLI's show-network, scan-wifi, set-wifi, clear-wifi, wifi-bridge-status, -restart and -reset,
 // lan-policy, usb-network, sig-policy, deregister), with the same answer shape and confirmations.
 
 type Status = {
@@ -49,6 +50,8 @@ export function PodSettings({ call, podCall, offline }: { call: BenchCall; podCa
   const [output, setOutput] = useState<{ title: string; text: string } | null>(null)
   const [ssid, setSsid] = useState('')
   const [password, setPassword] = useState('')
+  const [wifi, setWifi] = useState<WifiStatus | null>(null)
+  const ssidRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
     const r = await call('status', {}, { poll: true })
@@ -56,9 +59,20 @@ export function PodSettings({ call, podCall, offline }: { call: BenchCall; podCa
     if (s) setSt(s)
     else setError(benchError(r))
   }, [call])
+  // The Wi-Fi bridge of a BenchPod v4. A CLI or pod that does not know the command: no section.
+  const loadBridge = useCallback(async () => {
+    const r = await podCall('wifi-bridge-status', {}, { poll: true })
+    setWifi(benchData<WifiStatus>(r) ?? null)
+  }, [podCall])
   useEffect(() => {
-    void load()
-  }, [load])
+    void load().then(loadBridge)
+  }, [load, loadBridge])
+  const bridgeAction = async (command: string) => {
+    const r = await podCall(command, {}, { approved: true }) // the panel asked
+    const e = benchError(r)
+    if (!e) setTimeout(() => void loadBridge(), 12_000)
+    return e
+  }
 
   /** Run one command; show its text under the section, reload the overview after a change. */
   const run = async (what: string, f: () => Promise<BenchResult>, show = true, reload = true) => {
@@ -85,7 +99,7 @@ export function PodSettings({ call, podCall, offline }: { call: BenchCall; podCa
     <Stack gap="sm" p="sm">
       <Group justify="space-between">
         <Text fw={600}>This pod</Text>
-        <Button size="compact-xs" variant="subtle" onClick={() => void load()} disabled={!!busy}>
+        <Button size="compact-xs" variant="subtle" onClick={() => void load().then(loadBridge)} disabled={!!busy}>
           Refresh
         </Button>
       </Group>
@@ -121,7 +135,7 @@ export function PodSettings({ call, podCall, offline }: { call: BenchCall; podCa
       <Text size="xs" c="dimmed">
         Over the pod&apos;s USB console.{' '}
         <HelpTip label="Wi-Fi" docs="/docs/benchpod-getting-started#4-get-the-pod-online">
-          Joining Wi-Fi turns the pod&apos;s USB network adapter off: the app then reaches it over Wi-Fi or the console.
+          Built-in Wi-Fi turns the pod&apos;s USB network adapter off: the app then reaches it over Wi-Fi or the console. A Wi-Fi bridge leaves it on.
         </HelpTip>
       </Text>
       <Group gap="xs">
@@ -136,7 +150,7 @@ export function PodSettings({ call, podCall, offline }: { call: BenchCall; podCa
         </Button>
       </Group>
       <Group gap="xs" align="flex-end">
-        <TextInput size="xs" style={{ flex: 1 }} label="Network name (SSID)" value={ssid} onChange={(e) => setSsid(e.currentTarget.value)} />
+        <TextInput ref={ssidRef} size="xs" style={{ flex: 1 }} label="Network name (SSID)" value={ssid} onChange={(e) => setSsid(e.currentTarget.value)} />
         <PasswordInput size="xs" style={{ flex: 1 }} label="Password" value={password} onChange={(e) => setPassword(e.currentTarget.value)} autoComplete="new-password" />
         <Button
           size="xs"
@@ -145,12 +159,23 @@ export function PodSettings({ call, podCall, offline }: { call: BenchCall; podCa
           onClick={() =>
             void run('Join', () => podCall('set-wifi', { ssid: ssid.trim(), password })).then((r) => {
               if (r && !r.is_error && !r.declined) setPassword('')
+              void loadBridge()
             })
           }
         >
           Join
         </Button>
       </Group>
+
+      {hasBridge(wifi) || needsBridge(wifi) ? (
+        <WifiBridgePanel
+          status={wifi}
+          onRestart={() => bridgeAction('wifi-bridge-restart')}
+          onReset={() => bridgeAction('wifi-bridge-reset')}
+          onChangeNetwork={() => ssidRef.current?.focus()}
+          disabledReason={busy ? 'Another change is running' : undefined}
+        />
+      ) : null}
 
       <Divider label="Network access" labelPosition="left" />
       <Group gap="md" align="flex-end">
