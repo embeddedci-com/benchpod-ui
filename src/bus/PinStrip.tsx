@@ -146,6 +146,10 @@ export function useLaPins(call: BenchCall | null, refreshKey?: unknown): LaPinsS
 
 export type LaPinsState = { pins: LaPins | null; error?: string; busy: boolean; load: () => Promise<void> }
 
+/** The pod can't read the pins before its I/O voltage is chosen (BP0001). On a new pod that is the
+ * next step, not a failure. */
+const isNoVoltage = (error: string) => /\bBP0001\b/.test(error)
+
 /** How many warnings the pins have (for a "2 pin warnings" link elsewhere). */
 export function pinWarningCount(pins: LaPins | null): number {
   return (pins?.pins ?? []).reduce((n, p) => n + pinWarningLines(p).length, 0)
@@ -187,7 +191,7 @@ export function PinStrip({
   return (
     <Stack gap={4} data-testid="pin-strip">
       <Group gap="xs" justify="space-between" wrap="nowrap">
-        <Group gap="xs" wrap="nowrap" style={{ minWidth: 0 }}>
+        <Group gap="xs" wrap="nowrap" style={{ flexShrink: 0 }}>
           <Text size="xs" fw={600}>
             {title}
           </Text>
@@ -196,8 +200,12 @@ export function PinStrip({
             pull resistor and the live level.
           </HelpTip>
         </Group>
-        <Group gap={6} wrap="nowrap">
-          {error ? (
+        <Group gap={6} wrap="nowrap" style={{ minWidth: 0 }}>
+          {error && isNoVoltage(error) ? (
+            <Text size="xs" c="dimmed">
+              Set the I/O voltage in Configuration to read the pins
+            </Text>
+          ) : error ? (
             <Text size="xs" c="red" lineClamp={1} title={error}>
               {error}
             </Text>

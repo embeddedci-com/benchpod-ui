@@ -168,6 +168,15 @@ describe('PinStrip', () => {
     wrap(<PinStrip call={call} />)
     expect(await screen.findByText('not connected to a pod')).toBeTruthy()
   })
+
+  it('names the next step, not an error, before the I/O voltage is set', async () => {
+    const { call } = fake({
+      la_pins: () => err('Error executing tool la_pins: FirmwareError: gpio: BP0001: The I/O voltage is not set; call set_la_voltage with the voltage'),
+    })
+    wrap(<PinStrip call={call} />)
+    expect(await screen.findByText('Set the I/O voltage in Configuration to read the pins')).toBeTruthy()
+    expect(screen.queryByText(/BP0001/)).toBeNull()
+  })
 })
 
 describe('I2cTab', () => {
