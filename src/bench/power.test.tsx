@@ -82,6 +82,32 @@ describe('PowerControls', () => {
     expect(screen.queryByText('3.3 V')).toBeNull()
   })
 
+  it('shows 3.3 V and 1.8 V both on, as a profile that enables both leaves them, and switches one off', async () => {
+    const calls: { tool: string; args: Record<string, unknown> }[] = []
+    const on: Record<string, boolean> = { '3v3': true, '1v8': true }
+    const call = vi.fn(async (tool: string, args: Record<string, unknown> = {}): Promise<BenchResult> => {
+      calls.push({ tool, args })
+      if (tool === 'power_off') on[String(args.supply)] = false
+      if (tool === 'power_status')
+        return {
+          text: '',
+          structured: { supplies: { '5v': rail(false), external: rail(false), '3v3': { enabled: on['3v3'] }, '1v8': { enabled: on['1v8'] } } },
+        } as BenchResult
+      if (tool === 'wiring') return { text: '', structured: { profile_name: 'p', default_profile: 'p', profiles: [{ name: 'p' }], supply: '3v3', la_voltage: 3.3 } } as BenchResult
+      return { text: 'ok', structured: {} } as BenchResult
+    }) as unknown as BenchCall
+    render(
+      <MantineProvider>
+        <PowerControls call={call} pollMs={60_000} />
+      </MantineProvider>,
+    )
+    const checked = (name: RegExp) => (screen.getByRole('switch', { name }) as HTMLInputElement).checked
+    await waitFor(() => expect([checked(/3\.3 V/), checked(/1\.8 V/)]).toEqual([true, true]))
+    fireEvent.click(screen.getByRole('switch', { name: /1\.8 V/ }))
+    await waitFor(() => expect([checked(/3\.3 V/), checked(/1\.8 V/)]).toEqual([true, false]))
+    expect(calls.filter((c) => c.tool === 'power_off').map((c) => c.args)).toEqual([{ supply: '1v8' }])
+  })
+
   it('still reads the pre-supplies power_status keys and a profile with the legacy efuse', async () => {
     const call = vi.fn(async (tool: string): Promise<BenchResult> => {
       if (tool === 'power_status') return { text: '', structured: { internal: rail(false), external: rail(true) } } as BenchResult
