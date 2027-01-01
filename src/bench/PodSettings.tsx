@@ -3,6 +3,7 @@ import { Alert, Button, Divider, Group, PasswordInput, SegmentedControl, Stack, 
 import { TerminalText } from '../results/ResultView'
 import { benchData, benchError, type BenchCall, type BenchResult } from './benchCall'
 import { HelpTip } from '../help/HelpTip'
+import { PodLog, type PodLogs } from './PodLog'
 import { fromCli, hasBridge, needsBridge, WifiBridgePanel, type CliBridgeStatus, type WifiStatus } from './WifiBridge'
 
 // The pod's own settings, the web app's Settings tab for a host's bench panel: an overview, its
@@ -91,6 +92,14 @@ export function PodSettings({ call, podCall, offline }: { call: BenchCall; podCa
     }
   }
 
+  const readLog = async (): Promise<PodLogs> => {
+    const r = await podCall('log', {}, { poll: true })
+    const logs = benchData<PodLogs>(r)
+    if (!logs) throw new Error(benchError(r) ?? r.text)
+    return logs
+  }
+
+  const podName = /benchpod-[0-9a-z]+/i.exec(st?.connection ?? '')?.[0]
   const fw = st?.firmware ?? {}
   const httpsOnly = !!fw.lan_tls?.https_only
   const usbOn = fw.usb?.enabled !== false
@@ -242,6 +251,9 @@ export function PodSettings({ call, podCall, offline }: { call: BenchCall; podCa
           USB DFU.
         </HelpTip>
       </Text>
+
+      <Divider label="Log" labelPosition="left" />
+      <PodLog read={readLog} podName={podName} disabledReason={!st ? 'Connect the pod first' : busy ? 'Another change is running' : undefined} />
 
       {!offline ? (
         <>

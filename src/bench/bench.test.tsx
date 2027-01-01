@@ -386,6 +386,39 @@ describe('PodSettings (firmware 4.0)', () => {
   })
 })
 
+describe('PodLog', () => {
+  it('reads the log on a click, switches to the one before a crash and downloads what it shows', async () => {
+    cleanup()
+    const { PodSettings } = await import('./PodSettings')
+    const status = { connection: 'usb:benchpod-c2f662', kind: 'usb_net', firmware: { version: '4.3.0' } }
+    const call = vi.fn(async (): Promise<BenchResult> => ({ text: '', structured: status }))
+    let logs: BenchResult = { text: JSON.stringify({ log: '0.1 [net] up\n', previous: '9.9 [fault] hang\n' }) }
+    const podCall = vi.fn<BenchCall>(async (tool) => (tool === 'log' ? logs : { text: '', is_error: true }))
+    const blobs: Blob[] = []
+    URL.createObjectURL = vi.fn((b: Blob) => (blobs.push(b), 'blob:log')) as typeof URL.createObjectURL
+    URL.revokeObjectURL = vi.fn()
+    const names: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download) })
+    render(<MantineProvider env="test"><PodSettings call={call} podCall={podCall} /></MantineProvider>)
+    const show = await screen.findByRole('button', { name: 'Show log' })
+    await waitFor(() => expect((show as HTMLButtonElement).disabled).toBe(false))
+    expect(podCall.mock.calls.some(([t]) => t === 'log')).toBe(false)
+    fireEvent.click(show)
+    await screen.findByText(/\[net\] up/)
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }))
+    fireEvent.click(screen.getByLabelText('Before the crash'))
+    await screen.findByText(/\[fault\] hang/)
+    fireEvent.click(screen.getByRole('button', { name: 'Download' }))
+    expect(names).toEqual(['benchpod-c2f662.log', 'benchpod-c2f662-before-crash.log'])
+    expect(blobs.map((b) => b.size)).toEqual([13, 17])
+    // Older firmware: the CLI's own words.
+    logs = { text: "log: this firmware cannot return its log; update the pod's firmware (newer than 4.2.9)", is_error: true }
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh log' }))
+    await screen.findByText(/cannot return its log/)
+    click.mockRestore()
+  })
+})
+
 describe('PodUpdate', () => {
   it('Retry runs the release check again and clears the failure message', async () => {
     const { PodUpdate } = await import('./PodUpdate')
