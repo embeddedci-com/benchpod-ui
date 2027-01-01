@@ -15,6 +15,8 @@ export type PowerStatus = {
   internal?: Meter
   external?: Meter
   pod?: { monitor_ok: boolean; bus_voltage: number; current: number; total_current?: number | null } | null
+  /** The pod's own processor, °C. Absent or null on firmware before 4.2.10 and older MCP servers. */
+  pod_temperature_c?: number | null
 }
 
 /** Every power output the tab can switch, by the name the power tools take (`supply`). */
@@ -260,6 +262,11 @@ export function PowerControls({ call, pollMs = POLL_MS }: { call: BenchCall; pol
         </Alert>
       ) : null}
       {history.length > 1 ? <CurrentChart history={history} /> : null}
+      {status?.pod_temperature_c != null ? (
+        <Text size="xs" c="dimmed" ff="monospace" title="The pod's own processor, not the board under test">
+          Pod {status.pod_temperature_c} °C
+        </Text>
+      ) : null}
       {status?.pod?.monitor_ok ? (
         <Text size="xs" c="dimmed" ff="monospace">
           pod draw {fmtSi(status.pod.current, 'A')}
