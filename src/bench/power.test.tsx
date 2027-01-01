@@ -108,6 +108,28 @@ describe('PowerControls', () => {
     expect(calls.filter((c) => c.tool === 'power_off').map((c) => c.args)).toEqual([{ supply: '1v8' }])
   })
 
+  it('shows the pod temperature as a number, and nothing when the pod does not send one', async () => {
+    const show = (extra: Record<string, unknown>) => {
+      const call = vi.fn(async (tool: string): Promise<BenchResult> =>
+        ({ text: '', structured: tool === 'power_status' ? { supplies: { '5v': rail(true), external: rail(false) }, ...extra } : {} }) as BenchResult,
+      ) as unknown as BenchCall
+      return render(
+        <MantineProvider>
+          <PowerControls call={call} pollMs={60_000} />
+        </MantineProvider>,
+      )
+    }
+    const first = show({ pod_temperature_c: 38 })
+    expect(await screen.findByText('Pod 38 °C')).toBeTruthy()
+    first.unmount()
+    for (const old of [{}, { pod_temperature_c: null }]) {
+      const view = show(old)
+      await waitFor(() => expect((screen.getByRole('switch', { name: /5 V/ }) as HTMLInputElement).checked).toBe(true))
+      expect(screen.queryByText(/°C/)).toBeNull()
+      view.unmount()
+    }
+  })
+
   it('still reads the pre-supplies power_status keys and a profile with the legacy efuse', async () => {
     const call = vi.fn(async (tool: string): Promise<BenchResult> => {
       if (tool === 'power_status') return { text: '', structured: { internal: rail(false), external: rail(true) } } as BenchResult
