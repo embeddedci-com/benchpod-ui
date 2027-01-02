@@ -45,7 +45,7 @@ function fake(handlers: Record<string, (args: Record<string, unknown>) => BenchR
   })
   return { call, seen }
 }
-const wrap = (ui: React.ReactNode) => render(<MantineProvider>{ui}</MantineProvider>)
+const wrap = (ui: React.ReactNode) => render(<MantineProvider env="test">{ui}</MantineProvider>)
 
 describe('parseDevice', () => {
   it('reads word registers of an I2C part', () => {
